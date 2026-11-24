@@ -1,4 +1,4 @@
-use shinki_emu_build::{configure_cmake, write_core_build_manifest, BuildAsset, CoreBuildManifest};
+use shinki_emu_build::{android_ndk, configure_cmake, inputs, vcpkg, write_core_build_manifest, BuildAsset, CoreBuildManifest};
 use std::{env, fs, path::{Path, PathBuf}, process::Command};
 mod static_link;
 mod android_java;
@@ -26,38 +26,6 @@ fn verify_bison(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn select_bison() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let mut rejected = None;
-    if let Some(path) = env::var_os("BISON_EXECUTABLE").map(PathBuf::from) {
-        match verify_bison(&path) {
-            Ok(()) => return Ok(path),
-            Err(error) => rejected = Some(error),
-        }
-    }
-    // Homebrew Bison is keg-only. The system /usr/bin/bison is not a usable
-    // substitute when xtask discovers it before the supported installation.
-    if cfg!(target_os = "macos") {
-        if let Ok(output) = Command::new("brew").args(["--prefix", "bison"]).output() {
-            if output.status.success() {
-                let prefix = String::from_utf8(output.stdout)?;
-                let path = PathBuf::from(prefix.trim()).join("bin/bison");
-                match verify_bison(&path) {
-                    Ok(()) => {
-                        if let Some(error) = rejected {
-                            println!("cargo:warning={error}; selecting {}", path.display());
-                        }
-                        return Ok(path);
-                    }
-                    Err(error) => rejected = Some(error),
-                }
-            }
-        }
-    }
-    Err(format!(
-        "GNU Bison >= 3.8.2 is required. Set BISON_EXECUTABLE to a supported executable; on macOS run `brew install bison`. {}",
-        rejected.as_deref().unwrap_or("BISON_EXECUTABLE was not set and no supported Homebrew Bison was found.")
-    ).into())
-}
 
 fn build() -> Result<(), Box<dyn std::error::Error>> {
     let target = env::var("TARGET")?;
@@ -68,19 +36,12 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
     }
     let adapter = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("missing manifest directory")?);
     let root = adapter.parent().ok_or("missing upstream source directory")?;
-    let vcpkg = PathBuf::from(env::var_os("VCPKG_ROOT").ok_or("VCPKG_ROOT missing; run cargo xtask deps --core krkr2")?);
-    let triplet = env::var("SHINKI_EMU_VCPKG_TRIPLET")?;
-    let installed = PathBuf::from(env::var_os("SHINKI_EMU_NATIVE_VCPKG_ROOT").ok_or("native vcpkg root missing")?)
-        .join("krkr2").join(format!("installed-{triplet}"));
-    let toolchain = vcpkg.join("scripts/buildsystems/vcpkg.cmake");
-    if !toolchain.is_file() || !installed.join(&triplet).join("lib").is_dir() {
-        return Err("KrKr2 native dependencies missing; run cargo xtask deps --core krkr2 for this target".into());
-    }
-    let bison = select_bison()?;
+    let installation = vcpkg::install_core(root, "krkr2")?;
+    let installed = installation.install_root.join("installed");
+    let toolchain = installation.root.join("scripts/buildsystems/vcpkg.cmake");
+    let bison = inputs::bison()?;
+    verify_bison(&bison)?;
     let native_tools = static_link::prepare_tools(&target)?;
-    for name in ["VCPKG_ROOT", "SHINKI_EMU_VCPKG_TRIPLET", "SHINKI_EMU_NATIVE_VCPKG_ROOT", "BISON_EXECUTABLE", "ANDROID_NDK_HOME"] {
-        println!("cargo:rerun-if-env-changed={name}");
-    }
     println!("cargo:rerun-if-changed={}", root.join("cpp").display());
     println!("cargo:rerun-if-changed={}", root.join("CMakeLists.txt").display());
     println!("cargo:rerun-if-changed=native");
@@ -92,6 +53,7 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
         ("CMAKE_TOOLCHAIN_FILE".into(), toolchain.to_string_lossy().replace('\\', "/")),
         ("VCPKG_INSTALLED_DIR".into(), installed.to_string_lossy().replace('\\', "/")),
         ("BISON_EXECUTABLE".into(), bison.to_string_lossy().replace('\\', "/")),
+        ("VCPKG_TARGET_TRIPLET".into(), installation.triplet),
     ];
     if android {
         let abi = match env::var("CARGO_CFG_TARGET_ARCH")?.as_str() {
@@ -99,7 +61,7 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
             other => return Err(format!("unsupported Android architecture {other}").into()),
         };
         definitions.extend([("ANDROID".into(), "ON".into()), ("ANDROID_ABI".into(), abi.into()), ("ANDROID_PLATFORM".into(), "android-28".into())]);
-        let ndk = PathBuf::from(env::var_os("ANDROID_NDK_HOME").ok_or("ANDROID_NDK_HOME missing")?);
+        let ndk = android_ndk()?;
         definitions.push(("VCPKG_CHAINLOAD_TOOLCHAIN_FILE".into(), ndk.join("build/cmake/android.toolchain.cmake").to_string_lossy().replace('\\', "/")));
     } else {
         definitions.extend([("APPLE".into(), "ON".into()), ("IOS".into(), "ON".into())]);
@@ -129,7 +91,7 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
     for name in ["LICENSE", "MODIFICATIONS.md"] {
         manifest.licenses.push(BuildAsset { source: root.join(name), dest: format!("licenses/krkr2/{name}") });
     }
-    let share = installed.join(&triplet).join("share");
+    let share = installation.prefix.join("share");
     for entry in fs::read_dir(share)? {
         let entry = entry?;
         let notice = entry.path().join("copyright");
