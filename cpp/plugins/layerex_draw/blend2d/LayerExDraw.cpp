@@ -20,27 +20,33 @@ static std::vector<BLFontData> bl_font_data_vec;
 static std::vector<BLFontFace> bl_font_face_vec;
 static std::vector<ttstr> bl_font_face_name; // 方便一点吧
 
+static BLFontData loadFontData(tTJSBinaryStream &stream, const ttstr &fontName) {
+    const auto size = stream.GetSize();
+    BLArray<uint8_t> bytes;
+    uint8_t *buffer = nullptr;
+    if(bytes.modifyOp(BL_MODIFY_OP_ASSIGN_FIT, size, &buffer) != BL_SUCCESS) {
+        TVPThrowExceptionMessage(TJS_W("blend2d cannot load:%1"), fontName);
+    }
+    stream.ReadBuffer(buffer, size);
+    // Blend2D retains the array backing store for lazy font-table accesses.
+    BLFontData data;
+    if(data.createFromData(bytes) != BL_SUCCESS) {
+        TVPThrowExceptionMessage(TJS_W("blend2d cannot load:%1"), fontName);
+    }
+    return data;
+}
+
 // GDI+ 初期化
 void initGdiPlus() {
     const std::unique_ptr<tTJSBinaryStream> stream{ TVPCreateFontStream(
         TVPGetDefaultFontName()) };
     if(stream) {
-        tjs_uint8 *fileData = new tjs_uint8[stream->GetSize()];
-        stream->ReadBuffer(fileData, stream->GetSize());
-        // 读取fontdata
-        BLFontData bl_font_data;
-        BLResult stat = bl_font_data.createFromData(fileData, stream->GetSize(),
-                                                    NULL, NULL);
-        delete[] fileData;
-        if(stat != BL_SUCCESS) {
-            TVPThrowExceptionMessage(TJS_W("blend2d cannot load:%1"),
-                                     TVPGetDefaultFontName());
-        }
+        const auto bl_font_data = loadFontData(*stream, TVPGetDefaultFontName());
         bl_font_data_vec.push_back(bl_font_data);
         // 加入face
         for(int i = 0; i < bl_font_data.faceCount(); i++) {
             BLFontFace ffc;
-            stat = ffc.createFromData(bl_font_data, i);
+            const BLResult stat = ffc.createFromData(bl_font_data, i);
             if(stat == BL_SUCCESS) {
                 bl_font_face_vec.push_back(ffc);
                 const BLString &name = ffc.familyName();
@@ -93,26 +99,15 @@ BLImage loadImage(const tjs_char *name) // 以后应该要让krkr内核进行图
 void GdiPlus::addPrivateFont(const tjs_char *fontFileName) {
     ttstr filename = TVPGetPlacedPath(fontFileName);
     if(filename.length()) {
-        tTJSBinaryStream *in =
-            TVPCreateBinaryStreamForRead(filename, TJS_W(""));
+        const std::unique_ptr<tTJSBinaryStream> in{
+            TVPCreateBinaryStreamForRead(filename, TJS_W("")) };
         if(in) {
-            tjs_uint8 *fileData = new tjs_uint8[in->GetSize()];
-            in->ReadBuffer(fileData, in->GetSize());
-            // 读取fontdata
-            BLFontData bl_font_data;
-            BLResult stat = bl_font_data.createFromData(fileData, in->GetSize(),
-                                                        NULL, NULL);
-            delete[] fileData;
-            delete in;
-            if(stat != BL_SUCCESS) {
-                TVPThrowExceptionMessage(TJS_W("blend2d cannot load:%1"),
-                                         fontFileName);
-            }
+            const auto bl_font_data = loadFontData(*in, fontFileName);
             bl_font_data_vec.push_back(bl_font_data);
             // 加入face
             for(int i = 0; i < bl_font_data.faceCount(); i++) {
                 BLFontFace ffc;
-                stat = ffc.createFromData(bl_font_data, i);
+                const BLResult stat = ffc.createFromData(bl_font_data, i);
                 if(stat == BL_SUCCESS) {
                     bl_font_face_vec.push_back(ffc);
                     BLString name = ffc.familyName();

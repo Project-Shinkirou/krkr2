@@ -42,6 +42,10 @@ In upstream libarchive v3.7.7 the affected rules install these executables with 
 
 TJS parser generation chains the three Bison custom commands because Windows `win_bison` uses a shared `extern_stdin` temporary file in the generation directory. This prevents concurrent generators from corrupting one another's input while preserving the exact grammars and Bison commands. The duplicate configure-time invocations are removed; generated sources still belong to the required build target and C++ compilation remains parallel.
 
+LayerExDraw keeps Blend2D's backing bytes alive through its retained array for
+both default and private fonts. The previous loader freed the bytes before
+Blend2D opened the face or read its font tables.
+
 ## OpenCV detected dependency exports
 
 - Base port: `opencv4@4.7.0#6`; this overlay is port-version `7` with the same OpenCV source and original patches. In the base port, `portfile.cmake:516–517` injects `find_dependency(OpenMP)` and `549–550` injects `OpenMP::OpenMP_CXX` based only on the requested `WITH_OPENMP` value.
