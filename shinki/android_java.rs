@@ -1,7 +1,7 @@
-//! Stage the Java consumers of the pinned static SDL/Cocos archives.
+//! Stage the Java consumers of the pinned static Cocos archives.
 use flate2::read::GzDecoder;
-use sha2::{Digest, Sha512};
-use std::{env, error::Error, fs, io::Read, path::{Path, PathBuf}};
+use shinki_emu_build::inputs::download_sha512;
+use std::{error::Error, fs, io::{BufReader, Read}, path::{Path, PathBuf}};
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
 fn replace(source: &mut String, before: &str, after: &str) -> Result<()> {
@@ -50,59 +50,47 @@ fn helper(source: &mut String) -> Result<()> {
 }
 
 pub fn stage(adapter: &Path, native: &Path) -> Result<PathBuf> {
-    let downloads = PathBuf::from(env::var_os("SHINKI_EMU_NATIVE_DOWNLOADS").ok_or("native downloads missing")?);
-    let cache = downloads.parent().ok_or("native work root missing")?.join("vcpkg-downloads");
     let output = native.join("shinki/Resources/android-host");
     let sources = output.join("java");
     fs::create_dir_all(&sources)?;
     let mut contracts = Vec::new();
     let cocos_classes = ["Cocos2dxHelper.java", "Cocos2dxBitmap.java", "Cocos2dxTypefaces.java", "Cocos2dxMusic.java", "Cocos2dxSound.java", "Cocos2dxAccelerometer.java", "Cocos2dxRenderer.java", "Cocos2dxReflectionHelper.java"];
-    for (file, hash, prefix, cocos) in [
-        ("cocos2d-x-3.17.2.tar.gz", "b2d5ac968231892c39a953d82e9791c2182b0dbceca5791647bb2daad258134725386c9eb1d32de148465d88d2d932b29f241af0f5f4b4e6d9d80d9684f531fa", "cocos2d-x-cocos2d-x-3.17.2/cocos/platform/android/java/", true),
-    ] {
-        let archive = cache.join(file);
-        println!("cargo:rerun-if-changed={}", archive.display());
-        let bytes = fs::read(&archive)?;
-        let digest = Sha512::digest(&bytes);
-        let hex = b"0123456789abcdef";
-        if !digest.iter().flat_map(|&byte| [hex[usize::from(byte >> 4)], hex[usize::from(byte & 15)]]).eq(hash.bytes()) {
-            return Err(format!("pinned Java archive SHA512 mismatch: {file}").into());
+    let archive = download_sha512(
+        "https://github.com/cocos2d/cocos2d-x/archive/refs/tags/cocos2d-x-3.17.2.tar.gz",
+        "b2d5ac968231892c39a953d82e9791c2182b0dbceca5791647bb2daad258134725386c9eb1d32de148465d88d2d932b29f241af0f5f4b4e6d9d80d9684f531fa",
+        "cocos2d-x-3.17.2.tar.gz",
+    )?;
+    let prefix = "cocos2d-x-cocos2d-x-3.17.2/cocos/platform/android/java/";
+    let mut archive = tar::Archive::new(GzDecoder::new(BufReader::new(fs::File::open(archive)?)));
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        if !entry.header().entry_type().is_file() { continue; }
+        let path = entry.path()?.to_string_lossy().replace('\\', "/");
+        let notice = path.strip_prefix("cocos2d-x-cocos2d-x-3.17.2/licenses/")
+            .filter(|name| matches!(*name, "LICENSE_cocos2d-x.txt" | "LICENSE_cocosdenshion.txt" | "LICENSE_com.android.vending.expansion.zipfile.txt"));
+        if let Some(name) = notice {
+            fs::create_dir_all(output.join("licenses"))?;
+            entry.unpack(output.join("licenses").join(name))?;
+            continue;
         }
-        let mut archive = tar::Archive::new(GzDecoder::new(bytes.as_slice()));
-        for entry in archive.entries()? {
-            let mut entry = entry?;
-            if !entry.header().entry_type().is_file() { continue; }
-            let path = entry.path()?.to_string_lossy().replace('\\', "/");
-            let notice = path.strip_prefix("cocos2d-x-cocos2d-x-3.17.2/licenses/")
-                .filter(|name| matches!(*name, "LICENSE_cocos2d-x.txt" | "LICENSE_cocosdenshion.txt" | "LICENSE_com.android.vending.expansion.zipfile.txt"));
-            if let Some(name) = notice {
-                fs::create_dir_all(output.join("licenses"))?;
-                entry.unpack(output.join("licenses").join(name))?;
-                continue;
-            }
-            let Some(relative) = path.strip_prefix(prefix) else { continue; };
-            if cocos && relative == "libs/com.android.vending.expansion.zipfile.jar" {
-                fs::create_dir_all(output.join("libs"))?;
-                entry.unpack(output.join("libs/com.android.vending.expansion.zipfile.jar"))?;
-                continue;
-            }
-            let relative = if cocos {
-                let Some(relative) = relative.strip_prefix("src/") else { continue; };
-                if !cocos_classes.iter().any(|name| relative == format!("org/cocos2dx/lib/{name}")) && relative != "com/enhance/gameservice/IGameTuningService.aidl" { continue; }
-                relative
-            } else { relative };
-            if !relative.ends_with(".java") && !relative.ends_with(".aidl") { continue; }
-            let mut text = String::new();
-            entry.read_to_string(&mut text)?;
-            if relative.ends_with("Cocos2dxHelper.java") { helper(&mut text)?; }
-            if relative.ends_with("Cocos2dxAccelerometer.java") {
-                replace(&mut text, "Cocos2dxGLSurfaceView.queueAccelerometer(x,y,z,sensorEvent.timestamp);", "final float ax = x, ay = y, az = z; final long timestamp = sensorEvent.timestamp; org.shinkirou.krk2.KrkrHost.queue(() -> onSensorChanged(ax, ay, az, timestamp));")?;
-            }
-            text = text.replace("com.enhance", "com.krkr2xx").replace("com/enhance", "com/krkr2xx").replace("org.cocos2dx", "org.kr2rc2dx").replace("org/cocos2dx", "org/kr2rc2dx").replace("org.libsdl.app", "org.krkrsd.app").replace("org/libsdl/app", "org/krkrsd/app");
-            let destination = sources.join(relative.replace("com/enhance", "com/krkr2xx").replace("org/cocos2dx", "org/kr2rc2dx").replace("org/libsdl/app", "org/krkrsd/app"));
-            fs::create_dir_all(destination.parent().unwrap())?;
-            fs::write(destination, text)?;
+        let Some(relative) = path.strip_prefix(prefix) else { continue; };
+        if relative == "libs/com.android.vending.expansion.zipfile.jar" {
+            fs::create_dir_all(output.join("libs"))?;
+            entry.unpack(output.join("libs/com.android.vending.expansion.zipfile.jar"))?;
+            continue;
         }
+        let Some(relative) = relative.strip_prefix("src/") else { continue; };
+        if !cocos_classes.iter().any(|name| relative == format!("org/cocos2dx/lib/{name}")) && relative != "com/enhance/gameservice/IGameTuningService.aidl" { continue; }
+        let mut text = String::new();
+        entry.read_to_string(&mut text)?;
+        if relative.ends_with("Cocos2dxHelper.java") { helper(&mut text)?; }
+        if relative.ends_with("Cocos2dxAccelerometer.java") {
+            replace(&mut text, "Cocos2dxGLSurfaceView.queueAccelerometer(x,y,z,sensorEvent.timestamp);", "final float ax = x, ay = y, az = z; final long timestamp = sensorEvent.timestamp; org.shinkirou.krk2.KrkrHost.queue(() -> onSensorChanged(ax, ay, az, timestamp));")?;
+        }
+        text = text.replace("com.enhance", "com.krkr2xx").replace("com/enhance", "com/krkr2xx").replace("org.cocos2dx", "org.kr2rc2dx").replace("org/cocos2dx", "org/kr2rc2dx").replace("org.libsdl.app", "org.krkrsd.app").replace("org/libsdl/app", "org/krkrsd/app");
+        let destination = sources.join(relative.replace("com/enhance", "com/krkr2xx").replace("org/cocos2dx", "org/kr2rc2dx").replace("org/libsdl/app", "org/krkrsd/app"));
+        fs::create_dir_all(destination.parent().unwrap())?;
+        fs::write(destination, text)?;
     }
     for (source, destination) in [("android/KrkrHost.java", "org/shinkirou/krk2/KrkrHost.java"), ("android/KR2Activity.java", "org/tvp/krkr2core/KR2Activity.java")] {
         let destination = sources.join(destination);
