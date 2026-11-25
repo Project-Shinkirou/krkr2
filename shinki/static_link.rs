@@ -1,12 +1,12 @@
-//! Resolve CMake's real link plan, then namespace the entire native closure.
-//! Undefined platform/C++ runtime imports stay untouched; every defined private
-//! symbol (and its internal references) receives the same core-specific name.
+//! Resolve CMake's transitive archive closure, then isolate its symbols
+//! with static prefixes or an Android ELF export map.
 use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, env, error::Error, fs, path::{Path, PathBuf}, process::Command};
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 const EXPORTS: [&str; 3] = ["shinki_emu_krkr2_query", "shinki_emu_krkr2_set_resource_root", "shinki_emu_krkr2_android_initialize"];
 const APPLE_EXPORTS: [&str; 1] = ["_shinki_emu_krkr2_query"];
+const DYNAMIC_EXPORTS: [&str; 1] = ["shinki_emu_query"];
 
 #[path = "tool_paths.rs"]
 mod tool_paths;
@@ -86,10 +86,10 @@ fn json(path: &Path) -> Result<Value> {
 #[path = "static_link_plan.rs"]
 mod link_plan;
 enum LinkInput { Archive(usize), Whole(bool) }
-pub fn link(native: &Path, adapter: &Path, tools: &Tools) -> Result<PathBuf> {
+pub fn link(native: &Path, adapter: &Path, tools: &Tools, static_build: bool) -> Result<PathBuf> {
     let target = env::var("TARGET")?;
     let apple = target.contains("apple-ios");
-    let exports: &[&str] = if apple { &APPLE_EXPORTS } else { &EXPORTS };
+    let exports: &[&str] = if apple { &APPLE_EXPORTS } else if static_build { &EXPORTS } else { &DYNAMIC_EXPORTS };
     let namespace = if apple { "_shinki_krkr2_" } else { "shinki_krkr2_" };
     let reply = native.join(".cmake/api/v1/reply");
     let entries = io_at("reading CMake File API reply directory", &reply, fs::read_dir(&reply))?;
@@ -146,7 +146,13 @@ pub fn link(native: &Path, adapter: &Path, tools: &Tools) -> Result<PathBuf> {
     }
     let mut archives = vec![adapter.to_owned()];
     let mut archive_ids = BTreeMap::from([(io_at("canonicalizing adapter archive", adapter, fs::canonicalize(adapter))?, 0)]);
-    let mut inputs = vec![LinkInput::Archive(0)];
+    // CMake propagates plugin sources into the adapter archive. Extract their
+    // NCB constructors here, not another copy from the dependency archives.
+    let mut inputs = if static_build {
+        vec![LinkInput::Archive(0)]
+    } else {
+        vec![LinkInput::Whole(true), LinkInput::Archive(0), LinkInput::Whole(false)]
+    };
     let mut system = BTreeSet::new();
     let mut frameworks = BTreeSet::new();
     let mut force_next = false;
@@ -199,7 +205,9 @@ pub fn link(native: &Path, adapter: &Path, tools: &Tools) -> Result<PathBuf> {
         } else if token.ends_with(".so") {
             let name = Path::new(&token).file_name().and_then(|s| s.to_str()).ok_or("runtime filename")?;
             if !matches!(name, "libc++_shared.so" | "libomp.so") { return Err(format!("non-static Krkr dependency: {token}").into()); }
-            println!("cargo:rustc-link-search=native={}", Path::new(&token).parent().unwrap().display());
+            if static_build {
+                println!("cargo:rustc-link-search=native={}", Path::new(&token).parent().unwrap().display());
+            }
             system.insert(name.trim_start_matches("lib").trim_end_matches(".so").to_owned());
             continue;
         } else { continue; };
@@ -283,6 +291,12 @@ pub fn link(native: &Path, adapter: &Path, tools: &Tools) -> Result<PathBuf> {
     }
     io_at("writing JNI-isolated native closure", &object, fs::write(&object, bytes))?;
     }
+    if !apple {
+        system.extend(["c++_shared", "android", "log", "dl", "m", "EGL", "GLESv2", "GLESv1_CM", "OpenSLES"].map(str::to_owned));
+    }
+    if !static_build {
+        return link_shared(tools, &target, &object, system);
+    }
     let symbols = capture(Command::new(&tools.nm).args(["--defined-only", "--extern-only", "--format=posix"]).arg(&object))?;
     let mut renames = BTreeSet::new();
     for line in symbols.lines() {
@@ -312,10 +326,47 @@ pub fn link(native: &Path, adapter: &Path, tools: &Tools) -> Result<PathBuf> {
     if apple {
         system.extend(["c++", "objc", "System"].map(str::to_owned));
         frameworks.insert("Foundation".into());
-    } else {
-        system.extend(["c++_shared", "android", "log", "dl", "m", "EGL", "GLESv2", "GLESv1_CM", "OpenSLES"].map(str::to_owned));
     }
     for name in system { println!("cargo:rustc-link-lib={name}"); }
     for name in frameworks { println!("cargo:rustc-link-lib=framework={name}"); }
     Ok(archive)
+}
+
+fn link_shared(tools: &Tools, target: &str, object: &Path, system: BTreeSet<String>) -> Result<PathBuf> {
+    let linker = tools.ld_lld.as_deref().ok_or("Android LLVM linker was not prepared")?;
+    let clang = linker.with_file_name(if cfg!(windows) { "clang.exe" } else { "clang" });
+    let directory = object.parent().ok_or("native output directory missing")?;
+    let library_name = "libshinki_emu_krkr2.so";
+    let library = directory.join(library_name);
+    let version_script = directory.join("krkr-exports.map");
+    io_at("writing Android ELF export map", &version_script, fs::write(&version_script,
+        format!("{{ global: {}; local: *; }};\n", DYNAMIC_EXPORTS.join("; "))))?;
+    let target_arg = format!("--target={target}{}", crate::ANDROID_API);
+    let mut command = Command::new(&clang);
+    command.args([target_arg.as_str(), "-shared", "-Wl,--no-undefined", "-Wl,--gc-sections",
+        "-Wl,-z,max-page-size=16384", "-Wl,-z,common-page-size=16384", "-Wl,--enable-new-dtags,-rpath,$ORIGIN"])
+        .arg(format!("-Wl,-soname,{library_name}"))
+        .arg("-Xlinker").arg("--version-script").arg("-Xlinker").arg(&version_script)
+        .arg(object);
+    for name in system {
+        if name == "omp" {
+            let resolved = capture(Command::new(&clang).args([target_arg.as_str(), "--print-file-name=libomp.so"]))?;
+            let runtime = Path::new(resolved.trim());
+            if !runtime.is_absolute() || !runtime.is_file() {
+                return Err("NDK Clang did not resolve libomp.so".into());
+            }
+            command.arg(runtime);
+        } else {
+            command.arg(format!("-l{name}"));
+        }
+    }
+    capture(command.arg("-o").arg(&library))?;
+    let symbols = capture(Command::new(&tools.nm)
+        .args(["--dynamic", "--defined-only", "--extern-only", "--format=posix"]).arg(&library))?;
+    if !symbols.lines().filter_map(|line| line.split_whitespace().next()).eq(DYNAMIC_EXPORTS) {
+        return Err(format!("unexpected KrKr2 Android ELF exports: {symbols}").into());
+    }
+    println!("cargo:rustc-link-search=native={}", directory.display());
+    println!("cargo:rustc-link-lib=dylib=shinki_emu_krkr2");
+    Ok(library)
 }

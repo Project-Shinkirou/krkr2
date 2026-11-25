@@ -13,6 +13,7 @@
 #include "tjsError.h"
 #include "CharacterSet.h"
 #include "BinaryStream.h"
+#include "encoding/Cp932.h"
 
 static std::string G_DefaultReadEncoding = "UTF-8";
 
@@ -176,6 +177,15 @@ public:
             _buffer = boost::locale::conv::utf_to_utf<char16_t>(
                 reinterpret_cast<const char32_t *>(raw.data()),
                 reinterpret_cast<const char32_t *>(raw.data() + size));
+            return;
+        }
+
+        // Android's iconv lacks CP932. Use the bundled Windows mapping.
+        if(encoding == "cp932") {
+            const std::string_view bytes(
+                reinterpret_cast<const char *>(raw.data()), raw.size());
+            if(!TVPDecodeCp932(bytes, _buffer))
+                TVPThrowExceptionMessage(TJSNarrowToWideConversionError);
             return;
         }
 
@@ -418,8 +428,9 @@ iTJSTextWriteStream *TVPCreateTextStreamForWrite(const ttstr &name,
 void TVPSetDefaultReadEncoding(const ttstr &encoding) {
     ttstr codestr = encoding;
     codestr.ToLowerCase();
-    if(codestr == TJS_W("sjis") || codestr == TJS_W("shiftjis") ||
-       codestr == TJS_W("shift_jis") || codestr == TJS_W("shift-jis")) {
+    if(codestr == TJS_W("cp932") || codestr == TJS_W("sjis") ||
+       codestr == TJS_W("shiftjis") || codestr == TJS_W("shift_jis") ||
+       codestr == TJS_W("shift-jis")) {
         G_DefaultReadEncoding = "cp932";
     } else if(codestr == TJS_W("utf8") || codestr == TJS_W("utf-8")) {
         G_DefaultReadEncoding = "UTF-8";

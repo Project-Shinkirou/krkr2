@@ -3,7 +3,8 @@
 use shinki_emu_abi::{CoreApi, Query, Status};
 
 unsafe extern "C" {
-    #[link_name = "shinki_emu_krkr2_query"]
+    #[cfg_attr(any(feature = "static", target_os = "ios"), link_name = "shinki_emu_krkr2_query")]
+    #[cfg_attr(not(any(feature = "static", target_os = "ios")), link_name = "shinki_emu_query")]
     pub fn query(version: u32, output: *mut *const CoreApi) -> Status;
 }
 

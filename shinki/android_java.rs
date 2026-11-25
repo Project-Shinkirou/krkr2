@@ -1,7 +1,7 @@
 //! Stage the Java consumers of the pinned static Cocos archives.
 use flate2::read::GzDecoder;
 use shinki_emu_build::inputs::download_sha512;
-use std::{error::Error, fs, io::{BufReader, Read}, path::{Path, PathBuf}};
+use std::{error::Error, fs, io::{BufReader, Read}, path::Path};
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 
 fn replace(source: &mut String, before: &str, after: &str) -> Result<()> {
@@ -49,8 +49,7 @@ fn helper(source: &mut String) -> Result<()> {
     Ok(())
 }
 
-pub fn stage(adapter: &Path, native: &Path) -> Result<PathBuf> {
-    let output = native.join("shinki/Resources/android-host");
+pub fn stage(adapter: &Path, output: &Path) -> Result<()> {
     let sources = output.join("java");
     fs::create_dir_all(&sources)?;
     let mut contracts = Vec::new();
@@ -117,6 +116,9 @@ pub fn stage(adapter: &Path, native: &Path) -> Result<PathBuf> {
         ("org/shinkirou/krk2/KrkrHost", "nativeRequestExit", "()V", true),
         ("org/tvp/krkr2core/KR2Activity", "nativeCommitText", "(Ljava/lang/String;)V", true),
         ("org/shinkirou/krk2/KrkrHost", "initialize", "(Landroid/app/Activity;)V", false),
+        ("org/shinkirou/krk2/KrkrHost", "prepareActivity", "(Landroid/app/Activity;)V", false),
+        ("org/shinkirou/krk2/KrkrHost", "cancelActivation", "(Landroid/app/Activity;)V", false),
+        ("org/shinkirou/krk2/KrkrHost", "initializeForActivation", "()V", false),
         ("org/shinkirou/krk2/KrkrHost", "ownerStarted", "()V", false),
         ("org/shinkirou/krk2/KrkrHost", "drain", "()V", false),
         ("org/shinkirou/krk2/KrkrHost", "ownerStopped", "()V", false),
@@ -149,5 +151,5 @@ pub fn stage(adapter: &Path, native: &Path) -> Result<PathBuf> {
         }));
     }
     fs::write(output.join("jni-contract.json"), serde_json::to_vec_pretty(&contracts)?)?;
-    Ok(output)
+    Ok(())
 }

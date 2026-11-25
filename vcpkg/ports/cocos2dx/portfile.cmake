@@ -33,6 +33,7 @@ vcpkg_extract_source_archive(
         patch/fix-bullet-spell.patch
         patch/fix-chipmunk.patch
         patch/fix-android-jni-lifetime.patch
+        patch/remove-oppo-game-tuning.patch
 )
 
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/cocos2dx-config.cmake.in" DESTINATION "${SOURCE_PATH}")

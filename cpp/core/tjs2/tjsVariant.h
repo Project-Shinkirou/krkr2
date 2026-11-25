@@ -795,7 +795,7 @@ namespace TJS {
             // returns String
             if(vt != tvtString)
                 TJSThrowVariantConvertError(*this, tvtString);
-            return *String;
+            return String ? static_cast<const tjs_char *>(*String) : nullptr;
         }
 
         TJS_METHOD_DEF(tjs_uint32 *, GetHint, ()) {

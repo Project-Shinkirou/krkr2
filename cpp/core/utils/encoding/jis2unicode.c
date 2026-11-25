@@ -1,3 +1,5 @@
+#include <stddef.h>
+
 // lower bit, 0xFFFF for double byte character
 static unsigned short jis2uni_low[] =
         {0,
@@ -33028,9 +33030,13 @@ static unsigned short jis2uni_high[] =
          0,
          0};
 
-int sjis_mbtowc(unsigned short *wc, const unsigned char *s) {
+int cp932_mbtowc(unsigned short *wc, const unsigned char *s, size_t size) {
+    if (size == 0)
+        return -1;
     unsigned short unichar = jis2uni_low[*s];
     if (unichar == 0xffff) {
+        if (size < 2)
+            return -1;
         // double byte
         unsigned int idx = (s[0] << 8) | (s[1]);
         unichar = jis2uni_high[idx - 0x8000];
@@ -33038,7 +33044,7 @@ int sjis_mbtowc(unsigned short *wc, const unsigned char *s) {
             *wc = unichar;
             return 2;
         }
-    } else if (unichar) {
+    } else if (unichar || *s == 0) {
         *wc = unichar;
         return 1;
     }

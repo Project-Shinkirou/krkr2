@@ -498,8 +498,6 @@ namespace TJS {
 
     //---------------------------------------------------------------------------
     tjs_int tTJSVariantString::GetLength() const {
-        if(!this)
-            return 0;
         return Length;
     }
 

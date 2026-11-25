@@ -17,6 +17,25 @@ The C ABI v3 adapter lives in `shinki/`. Its owner-thread, frame-lease, cancella
 
 The original per-game preferences and save paths remain upstream-owned. The temporary writable resource directory belongs only to Cocos runtime resources and is removed after session shutdown; no adapter-managed save root is introduced.
 
+Android standalone cores use the Cargo-owned CMake/vcpkg archive closure.
+The relocatable link retains the adapter archive's NCB plugin constructors;
+the final 16 KiB-aligned ELF exports only `shinki_emu_query` and looks up NDK
+shared runtimes through `$ORIGIN`. The build manifest identifies one
+`native-shared` artifact and keeps its Cocos `Resources` next to the DSO.
+
+`AndroidContextV1` binds the process Java VM and Application reference on
+explicit activation. Opening the selected core registers JNI and initializes
+the APK's Cocos Java host on the Activity UI thread. The APK stages its
+checksum-pinned Java, AIDL and JAR inputs in `android-host` beside the build
+artifact, separate from the downloadable core. Their notices ship under
+`licenses/krkr2/android-java`. The Activity cancels pending activation before
+native teardown; per-session writable resources live in the app cache.
+
+TJS handles its null backing pointer for empty strings before property and
+method dispatch. Legacy Japanese scripts use the bundled CP932 mapping
+because Android's iconv lacks it. The Cocos overlay removes the standalone
+Oppo Game Engine instrumentation, which the Manager does not ship.
+
 Build with the target's prepared vcpkg dependencies using the ShinkiEMU `native-vcpkg`/`bison` recipes. The full source tree, this notice, original LICENSE and dependency copyright files accompany redistributions. Fork source: https://github.com/Project-Shinkirou/krkr2/tree/shinki .
 
 ## AsmJit iOS header backport

@@ -4,6 +4,8 @@ mod static_link;
 mod android_java;
 mod command;
 
+const ANDROID_API: u32 = 28;
+
 fn verify_bison(path: &Path) -> Result<(), String> {
     let output = Command::new(path).arg("--version").output()
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -41,13 +43,14 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
     let toolchain = installation.root.join("scripts/buildsystems/vcpkg.cmake");
     let bison = inputs::bison()?;
     verify_bison(&bison)?;
+    let static_build = ios || cfg!(feature = "static");
     let native_tools = static_link::prepare_tools(&target)?;
     println!("cargo:rerun-if-changed={}", root.join("cpp").display());
     println!("cargo:rerun-if-changed={}", root.join("CMakeLists.txt").display());
     println!("cargo:rerun-if-changed=native");
     let mut definitions = vec![
         ("KRKR2_SHINKI_EMU".into(), "ON".into()),
-        ("KRKR2_SHINKI_EMU_STATIC".into(), "ON".into()),
+        ("KRKR2_SHINKI_EMU_STATIC".into(), if static_build { "ON" } else { "OFF" }.into()),
         ("ENABLE_TESTS".into(), "OFF".into()),
         ("BUILD_TOOLS".into(), "OFF".into()),
         ("CMAKE_TOOLCHAIN_FILE".into(), toolchain.to_string_lossy().replace('\\', "/")),
@@ -56,11 +59,12 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
         ("VCPKG_TARGET_TRIPLET".into(), installation.triplet),
     ];
     if android {
+        println!("cargo:rerun-if-changed=android");
         let abi = match env::var("CARGO_CFG_TARGET_ARCH")?.as_str() {
             "aarch64" => "arm64-v8a", "x86_64" => "x86_64",
             other => return Err(format!("unsupported Android architecture {other}").into()),
         };
-        definitions.extend([("ANDROID".into(), "ON".into()), ("ANDROID_ABI".into(), abi.into()), ("ANDROID_PLATFORM".into(), "android-28".into())]);
+        definitions.extend([("ANDROID".into(), "ON".into()), ("ANDROID_ABI".into(), abi.into()), ("ANDROID_PLATFORM".into(), format!("android-{ANDROID_API}"))]);
         let ndk = android_ndk()?;
         definitions.push(("VCPKG_CHAINLOAD_TOOLCHAIN_FILE".into(), ndk.join("build/cmake/android.toolchain.cmake").to_string_lossy().replace('\\', "/")));
     } else {
@@ -82,10 +86,9 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&query)?;
     fs::write(query.join("codemodel-v2"), "")?;
     let native = configure_cmake(root, &definitions, &["shinki_emu_krkr2"])?;
-    if android { android_java::stage(&adapter, &native)?; }
     let directory = native.join("shinki");
-    let library = static_link::link(&native, &directory.join("libshinki_emu_krkr2.a"), &native_tools)?;
-    let mut manifest = CoreBuildManifest::new("krkr2", "native-static")?;
+    let library = static_link::link(&native, &directory.join("libshinki_emu_krkr2.a"), &native_tools, static_build)?;
+    let mut manifest = CoreBuildManifest::new("krkr2", if static_build { "native-static" } else { "native-shared" })?;
     manifest.native_library = Some(library);
     manifest.resources.push(BuildAsset { source: directory.join("Resources"), dest: "Resources".into() });
     for name in ["LICENSE", "MODIFICATIONS.md"] {
@@ -100,7 +103,14 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if android {
-        manifest.licenses.push(BuildAsset { source: directory.join("Resources/android-host/licenses"), dest: "licenses/krkr2/android-java".into() });
+        let java = if static_build {
+            directory.join("Resources/android-host")
+        } else {
+            manifest.native_library.as_ref().and_then(|library| library.parent())
+                .ok_or("KrKr2 Android artifact directory missing")?.join("android-host")
+        };
+        android_java::stage(&adapter, &java)?;
+        manifest.licenses.push(BuildAsset { source: java.join("licenses"), dest: "licenses/krkr2/android-java".into() });
     }
     write_core_build_manifest(&manifest)?;
     Ok(())

@@ -52,6 +52,13 @@ if( c3 != 'd' ) {
 	throw new Exception( "faild: c3 = str.charAt(3)" );
 }
 
+var empty = "";
+var emptyMethod = "charAt";
+if( empty.length != 0 || empty[0] != "" || empty["0"] != "" ||
+	empty.charAt(0) != "" || empty[emptyMethod](0) != "" ) {
+	throw new Exception( "empty-string property or method dispatch failed" );
+}
+
 str = "abcdefghijklabc";
 var nfgh = str.indexOf("fgh"); // n には 5 が代入される
 if( nfgh != 5 ) {

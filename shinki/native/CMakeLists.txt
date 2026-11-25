@@ -1,9 +1,12 @@
 set(_sources NativeOwner.cpp NativeSession.cpp NativeInput.cpp)
-if(IOS OR KRKR2_SHINKI_EMU_STATIC)
+# Cargo links the Android archive closure even when the final artifact is a DSO.
+if(IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC)
     add_library(shinki_emu_krkr2 STATIC ${_sources})
-    target_compile_definitions(shinki_emu_krkr2 PRIVATE SHINKI_EMU_STATIC_CORE=1)
 else()
     add_library(shinki_emu_krkr2 SHARED ${_sources})
+endif()
+if(IOS OR KRKR2_SHINKI_EMU_STATIC)
+    target_compile_definitions(shinki_emu_krkr2 PRIVATE SHINKI_EMU_STATIC_CORE=1)
 endif()
 target_include_directories(shinki_emu_krkr2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(shinki_emu_krkr2 PRIVATE krkr2plugin krkr2core)
@@ -20,7 +23,7 @@ set_target_properties(shinki_emu_krkr2 PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<0:>"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<0:>"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<0:>")
-if(IOS OR KRKR2_SHINKI_EMU_STATIC)
+if(IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC)
     add_library(shinki_krkr2_link_plan SHARED EXCLUDE_FROM_ALL ${_sources})
     target_link_libraries(shinki_krkr2_link_plan PRIVATE
         "$<TARGET_GENEX_EVAL:shinki_emu_krkr2,$<TARGET_PROPERTY:shinki_emu_krkr2,LINK_LIBRARIES>>")
