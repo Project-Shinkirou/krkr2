@@ -55,6 +55,8 @@ fn main() {
 
 `shinki/android-host` 提供 `shinki_krkr2_android_host::stage(output)`。Manager 打包工具和原生适配器共用这个入口，生成 Java/AIDL、辅助 JAR、许可证和 JNI 契约，无需构建 Android 原生核心。打包时使用与原生适配器相同的 fork 提交。
 
+打包工具通过 `ACTIVITY_ADAPTER_CLASS` 注册生成目录里的 KrKr2 Activity 生命周期适配器，保持销毁前取消激活、原生线程退出后再释放 Java 资源的顺序。
+
 在仓库根运行以下命令测试独立打包。测试需要访问固定版本的 Cocos 源码归档（已有缓存时无需下载），不需要 Android NDK：
 
 ```sh

@@ -1,4 +1,4 @@
-use shinki_krkr2_android_host::stage;
+use shinki_krkr2_android_host::{ACTIVITY_ADAPTER_CLASS, stage};
 use std::{error::Error, fs};
 
 #[test]
@@ -7,6 +7,12 @@ fn stages_pinned_android_host_assets() -> Result<(), Box<dyn Error>> {
     let output = tempfile::tempdir()?;
     let root = output.path();
     stage(root)?;
+
+    let adapter = format!("java/{}.java", ACTIVITY_ADAPTER_CLASS.replace('.', "/"));
+    assert_eq!(
+        fs::read(root.join(adapter))?,
+        include_bytes!("../../android/AndroidActivityAdapter.java"),
+    );
 
     let helper = fs::read_to_string(root.join("java/org/kr2rc2dx/lib/Cocos2dxHelper.java"))?;
     assert!(helper.contains("package org.kr2rc2dx.lib;"));

@@ -52,6 +52,9 @@ fn helper(source: &mut String) -> Result<()> {
 /// Plugin ID used to register this stager with the Manager packager.
 pub const PLUGIN_ID: &str = "krkr2";
 
+/// Java lifecycle adapter registered by the Manager packager.
+pub const ACTIVITY_ADAPTER_CLASS: &str = "org.shinkirou.krk2.AndroidActivityAdapter";
+
 /// Stage the Java sources, AIDL, helper JAR, notices, and JNI contract into `output`.
 ///
 /// The adapter's Java sources are resolved from this crate's manifest, independently
@@ -99,7 +102,11 @@ pub fn stage(output: &Path) -> Result<()> {
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::write(destination, text)?;
     }
-    for (source, destination) in [("android/KrkrHost.java", "org/shinkirou/krk2/KrkrHost.java"), ("android/KR2Activity.java", "org/tvp/krkr2core/KR2Activity.java")] {
+    for (source, destination) in [
+        ("android/KrkrHost.java", "org/shinkirou/krk2/KrkrHost.java"),
+        ("android/KR2Activity.java", "org/tvp/krkr2core/KR2Activity.java"),
+        ("android/AndroidActivityAdapter.java", "org/shinkirou/krk2/AndroidActivityAdapter.java"),
+    ] {
         let destination = sources.join(destination);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::copy(adapter.join(source), destination)?;
