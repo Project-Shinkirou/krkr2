@@ -49,7 +49,15 @@ fn helper(source: &mut String) -> Result<()> {
     Ok(())
 }
 
-pub fn stage(adapter: &Path, output: &Path) -> Result<()> {
+/// Plugin ID used to register this stager with the Manager packager.
+pub const PLUGIN_ID: &str = "krkr2";
+
+/// Stage the Java sources, AIDL, helper JAR, notices, and JNI contract into `output`.
+///
+/// The adapter's Java sources are resolved from this crate's manifest, independently
+/// of the caller's working directory.
+pub fn stage(output: &Path) -> Result<()> {
+    let adapter = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
     let sources = output.join("java");
     fs::create_dir_all(&sources)?;
     let mut contracts = Vec::new();

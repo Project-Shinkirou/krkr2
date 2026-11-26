@@ -1,7 +1,6 @@
 use shinki_emu_build::{android_ndk, configure_cmake, inputs, vcpkg, write_core_build_manifest, BuildAsset, CoreBuildManifest};
 use std::{env, fs, path::{Path, PathBuf}, process::Command};
 mod static_link;
-mod android_java;
 mod command;
 
 const ANDROID_API: u32 = 28;
@@ -109,7 +108,7 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
             manifest.native_library.as_ref().and_then(|library| library.parent())
                 .ok_or("KrKr2 Android artifact directory missing")?.join("android-host")
         };
-        android_java::stage(&adapter, &java)?;
+        shinki_krkr2_android_host::stage(&java)?;
         manifest.licenses.push(BuildAsset { source: java.join("licenses"), dest: "licenses/krkr2/android-java".into() });
     }
     write_core_build_manifest(&manifest)?;
