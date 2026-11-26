@@ -19,8 +19,9 @@ if(ANDROID AND NOT KRKR2_SHINKI_EMU)
     set(ENV{ANDROID_NDK_HOME} "$ENV{ANDROID_NDK}")
     add_compile_options(-Wno-inconsistent-missing-override)
     include(cmake/vcpkg_android.cmake)
-else()
-    set(CMAKE_TOOLCHAIN_FILE $ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake)
+elseif(NOT CMAKE_TOOLCHAIN_FILE)
+    # Cargo passes the pinned vcpkg toolchain explicitly; standalone builds may use VCPKG_ROOT.
+    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
 endif()
 
 set(APP_NAME krkr2)

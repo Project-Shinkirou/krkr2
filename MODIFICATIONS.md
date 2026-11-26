@@ -18,6 +18,8 @@ The C ABI v3 adapter lives in `shinki/`. Its owner-thread, frame-lease, cancella
 The original per-game preferences and save paths remain upstream-owned. The temporary writable resource directory belongs only to Cocos runtime resources and is removed after session shutdown; no adapter-managed save root is introduced.
 
 Android standalone cores use the Cargo-owned CMake/vcpkg archive closure.
+The adapter passes the pinned vcpkg and NDK toolchains to CMake, without
+requiring `VCPKG_ROOT` in the caller's environment.
 The relocatable link retains the adapter archive's NCB plugin constructors;
 the final 16 KiB-aligned ELF exports only `shinki_emu_query` and looks up NDK
 shared runtimes through `$ORIGIN`. The build manifest identifies one
