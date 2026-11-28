@@ -65,6 +65,19 @@ def file_records(staged):
     return [{"path": path, "sha256": paths[path]} for path in sorted(paths)]
 
 
+def archive_work_root(path):
+    if not path.is_absolute():
+        raise ValueError("SHINKI_EMU_WORK_ROOT must be an absolute path")
+    resolved = str(path.resolve())
+    if os.name != "nt" or resolved.startswith("\\\\?\\"):
+        return resolved
+    # CoreKit's archive cache nests files under a 128-character SHA-512.
+    # tempfile's Win32 rename needs an extended path for long cache entries.
+    if resolved.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + resolved[2:]
+    return "\\\\?\\" + resolved
+
+
 def package(output, expected):
     commit = verify_checkout(expected)
     output = output.resolve()
@@ -83,7 +96,9 @@ def package(output, expected):
         staged = work / PLUGIN
         env = os.environ.copy()
         env.setdefault("CARGO_TARGET_DIR", str(work / "target"))
-        env.setdefault("SHINKI_EMU_WORK_ROOT", str(work / "inputs"))
+        env["SHINKI_EMU_WORK_ROOT"] = archive_work_root(
+            Path(env.get("SHINKI_EMU_WORK_ROOT", work / "inputs"))
+        )
         subprocess.run(
             ["cargo", "run", "--locked", "--manifest-path", "shinki/android-host/Cargo.toml",
              "--example", "stage", "--", str(staged)],

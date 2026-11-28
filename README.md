@@ -180,6 +180,11 @@ the Android SDK. To reproduce the artifact from a clean checkout:
 python3 shinki/android-host/package.py --expected-commit "$(git rev-parse HEAD)" /absolute/path/to/staging
 ```
 
+Use Rust 1.99.1 and Python 3.11 or later. To reuse the SHA-512-checked
+downloads, set `SHINKI_EMU_WORK_ROOT` to an absolute cache directory.
+On the public fork, CI uploads the host only when manually dispatched
+with `upload: true`.
+
 The output is `android-host/krkr2/` under the staging directory. Its
 `host.json` binds the checkout and Activity adapter to the hashes of the
 packaged files. All three Cocos notices must match their upstream bytes.
