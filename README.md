@@ -13,6 +13,21 @@ It supports **Android, Windows, Linux, and MacOS**, allowing users to play KiriK
 
 **语言 / Language**: [中文](README_CN.md) | English
 
+## ShinkiEMU native producer
+
+The `ShinkiEMU native core` workflow builds Android DSOs for both supported
+ABIs and links unsigned iOS Framework inputs for the device and two simulator
+targets. KrKr2 has no ShinkiEMU desktop package. Build from the fork root with
+`python -B .shinki/core-ci.py --target <triple> --mode <standalone|signed-input>
+--out <directory-outside-checkout>` on a supported runner. Use Bison 3.8.2 or
+newer; on macOS, set `BISON_EXECUTABLE` if the installed Bison is not on PATH.
+
+The iOS input links the private archive via `shinki/ios-framework` and uses
+`@rpath/krkr2.framework/krkr2`; Manager signs the framework and puts resources
+under `cores/krkr2/Resources`. Android Java, AAR and Kotlin inputs are staged
+separately by the Android host workflow. A manual native staging run requires
+Git-tracked, reviewed attribution and never uploads a public binary.
+
 ---
 
 ## KrKr2 Emulator

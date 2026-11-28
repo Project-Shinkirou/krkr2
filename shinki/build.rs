@@ -33,7 +33,7 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
     let android = target.ends_with("-linux-android");
     let ios = target.contains("apple-ios");
     if !android && !ios {
-        return Err(format!("KrKr2 Manager embedding requires Android or iOS, got {target}").into());
+        return Err(format!("KrKr2 requires Android or iOS, got {target}").into());
     }
     let adapter = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("missing manifest directory")?);
     let root = adapter.parent().ok_or("missing upstream source directory")?;
@@ -101,13 +101,9 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
             manifest.licenses.push(BuildAsset { source: notice, dest: format!("licenses/krkr2/vcpkg/{}/copyright", entry.file_name().to_string_lossy()) });
         }
     }
-    if android {
-        let java = if static_build {
-            directory.join("Resources/android-host")
-        } else {
-            manifest.native_library.as_ref().and_then(|library| library.parent())
-                .ok_or("KrKr2 Android artifact directory missing")?.join("android-host")
-        };
+    // The standalone Android host has its own packaging job and receipt.
+    if android && static_build {
+        let java = directory.join("Resources/android-host");
         shinki_krkr2_android_host::stage(&java)?;
         manifest.licenses.push(BuildAsset { source: java.join("licenses"), dest: "licenses/krkr2/android-java".into() });
     }

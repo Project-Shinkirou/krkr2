@@ -9,7 +9,7 @@ build = false
 
 [dependencies]
 flate2 = "=1.1.10"
-shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "d3a78f6b55955f88fe878b16c972dbd0f784776d" }
+shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58d00070ebe02030de1cde9e3d91abd696201067" }
 serde_json = "1"
 tar = "0.4.46"
 
