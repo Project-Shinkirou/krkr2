@@ -170,6 +170,25 @@ It supports **Android, Windows, Linux, and MacOS**, allowing users to play KiriK
 
 ---
 
+## ShinkiEMU Android Java host
+
+The Android Java host CI workflow stages this fork's Java, AIDL, expansion
+JAR, and original Cocos licenses without building the native core or needing
+the Android SDK. To reproduce the artifact from a clean checkout:
+
+```sh
+python3 shinki/android-host/package.py --expected-commit "$(git rev-parse HEAD)" /absolute/path/to/staging
+```
+
+The output is `android-host/krkr2/` under the staging directory. Its
+`host.json` binds the checkout and Activity adapter to the hashes of the
+packaged files. All three Cocos notices must match their upstream bytes.
+The JNI contract stays a local build sidecar.
+Review the artifact and pin its receipt for Manager before consuming a new
+producer commit.
+
+---
+
 ## Supported Games
 
 * See [games list](./docs/support_games.txt)

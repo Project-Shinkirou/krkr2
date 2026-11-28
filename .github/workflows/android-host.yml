@@ -1,0 +1,31 @@
+name: Android Java host
+
+on:
+  push:
+    paths:
+      - .github/workflows/android-host.yml
+      - shinki/android-host/**
+      - shinki/android/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      RUSTUP_TOOLCHAIN: '1.99.1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Stage the Java host and its receipt
+        run: python3 shinki/android-host/package.py --expected-commit "$GITHUB_SHA" "$RUNNER_TEMP/shinki-host"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-host-krkr2-${{ github.sha }}
+          path: ${{ runner.temp }}/shinki-host/*
+          if-no-files-found: error
