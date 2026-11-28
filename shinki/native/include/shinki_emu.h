@@ -72,6 +72,10 @@
 
 #define ShinkiEmuINPUT_WINDOW 5
 
+#define ShinkiEmuINPUT_POINTER_CANCEL 6
+
+#define ShinkiEmuINPUT_POINTER_CANCEL_VERSION 1
+
 #define ShinkiEmuBUTTON_PRIMARY 1
 
 #define ShinkiEmuBUTTON_SECONDARY 2
@@ -614,6 +618,8 @@ typedef struct ShinkiEmuFrameIdentity {
 /**
  * Pointer coordinates are pixels in `displayed` frame, not window or logical
  * stage coordinates. Core applies its own frame-to-game/UI mapping once.
+ * INPUT_POINTER_CANCEL ends the named button without a click. Query extension
+ * "shinki.emu.input_pointer_cancel" version 1 for an ABI v3 ShinkiEmuHeader.
  * Physical keys use winit code names (KeyA, Digit1, Equal, Backquote, Enter).
  * Logical keys contain actual UTF-8 characters or named keys (Enter, Escape),
  * never Debug wrappers/control characters. Wheel x/y are fractional line

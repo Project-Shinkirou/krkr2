@@ -28,6 +28,8 @@ struct ShinkiKrkrBootOptions {
     ShinkiKrkrCallbacks callbacks;
 };
 struct ShinkiKrkrEvent {
+    // PointerCancel uses value to indicate whether x/y were mapped to the canvas.
+    static constexpr std::uint32_t PointerCancel = 11;
     std::uint32_t kind, key_code, key_state, modifiers, pointer_button, value;
     float x, y;
     std::uint32_t width, height;

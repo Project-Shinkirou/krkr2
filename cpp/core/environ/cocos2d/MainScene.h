@@ -98,5 +98,7 @@ class tTJSNI_Window;
 tTJSNI_Window *TVPGetCurrentWindowNative();
 void TVPDispatchWindowKey(unsigned int code, bool pressed);
 void TVPDispatchWindowPointerMove(float x, float y);
-void TVPDispatchWindowPointerButton(int button, bool pressed, float x, float y);
+#ifdef KRKR2_SHINKI_EMU
+void TVPDispatchWindowPointerButton(int button, bool pressed, float x, float y, bool cancelled);
+#endif
 void TVPDispatchWindowWheel(int delta, float x, float y);

@@ -45,15 +45,15 @@ void NativeInput::key(unsigned int code, bool pressed, bool repeated) {
         TVPDispatchWindowKey(code, pressed);
     }
 }
+void NativeInput::end_pointer(unsigned int button, bool cancelled) {
+    if(!std::exchange(buttons_[button], false)) return;
+    TVPDispatchWindowPointerButton(button, false, x_, y_, cancelled);
+}
 void NativeInput::release() {
     for(unsigned int code = 0; code < held_.size(); ++code)
         if(held_[code]) key(code, false);
-    for(unsigned int button = 0; button < buttons_.size(); ++button) {
-        if(buttons_[button]) {
-            TVPDispatchWindowPointerButton(button, false, x_, y_);
-            buttons_[button] = false;
-        }
-    }
+    for(unsigned int button = 0; button < buttons_.size(); ++button)
+        end_pointer(button, true);
     wheel_ = 0;
 }
 bool NativeInput::take_reset_clock() noexcept { return std::exchange(reset_clock_, false); }
@@ -79,8 +79,23 @@ void NativeInput::apply(const ShinkiKrkrEvent &event) {
     case 3:
         if(event.pointer_button >= buttons_.size() || event.key_state > 2)
             throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_POINTER_BUTTON");
-        buttons_[event.pointer_button] = event.key_state != 1;
-        TVPDispatchWindowPointerButton(event.pointer_button, event.key_state != 1, x_, y_); break;
+        if(event.key_state == 1) {
+            end_pointer(event.pointer_button, false);
+        } else {
+            buttons_[event.pointer_button] = true;
+            TVPDispatchWindowPointerButton(event.pointer_button, true, x_, y_, false);
+        }
+        break;
+    case ShinkiKrkrEvent::PointerCancel:
+        if(event.pointer_button >= buttons_.size())
+            throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_POINTER_BUTTON");
+        if(!buttons_[event.pointer_button]) break;
+        if(event.value) {
+            validate_position(event.x); validate_position(event.y);
+            x_ = event.x; y_ = event.y;
+        }
+        end_pointer(event.pointer_button, true);
+        break;
     case 4: {
         if(!std::isfinite(event.y) || event.x != 0)
             throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_WHEEL");

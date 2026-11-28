@@ -11,6 +11,7 @@ class NativeInput {
     bool suspended_ = false;
     bool reset_clock_ = false;
     void key(unsigned int code, bool pressed, bool repeated = false);
+    void end_pointer(unsigned int button, bool cancelled);
 public:
     void apply(const ShinkiKrkrEvent &event);
     void release();

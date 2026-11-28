@@ -502,20 +502,37 @@ ShinkiEmuStatus input(ShinkiEmuSession handle, const ShinkiEmuInputEvent *events
                 s.input.push_back(std::move(item));
                 item = {}; item.event.kind = 9; item.event.value = v.window.suspended;
                 if(!v.window.focused || v.window.suspended) s.held_keys.fill(false);
-            } else if(v.kind == ShinkiEmuINPUT_POINTER_MOVE || v.kind == ShinkiEmuINPUT_POINTER_BUTTON) {
-                Slot *displayed = nullptr;
+            } else if(v.kind == ShinkiEmuINPUT_POINTER_MOVE || v.kind == ShinkiEmuINPUT_POINTER_BUTTON ||
+                      v.kind == ShinkiEmuINPUT_POINTER_CANCEL) {
+                const bool cancelled = v.kind == ShinkiEmuINPUT_POINTER_CANCEL;
+                const bool button = v.kind != ShinkiEmuINPUT_POINTER_MOVE;
+                if(button)
+                    require(v.button >= 1 && v.button <= 5, "KRKR_POINTER_BUTTON", ShinkiEmuUNSUPPORTED);
+                const Slot *displayed = nullptr;
                 for(auto &slot : s.frames->slots)
                     if(slot.identity.session_epoch == v.displayed.session_epoch && slot.identity.output_epoch == v.displayed.output_epoch &&
                         slot.identity.generation == v.displayed.generation && slot.identity.generation) { displayed = &slot; break; }
-                require(displayed && v.displayed.output_epoch == s.output_epoch, "KRKR_INPUT_STALE_FRAME", ShinkiEmuSTALE_CONTEXT);
+                const bool current_frame = displayed && v.displayed.output_epoch == s.output_epoch;
+                if(cancelled) {
+                    require(!v.displayed.session_epoch || v.displayed.session_epoch == s.epoch,
+                        "KRKR_INPUT_STALE_FRAME", ShinkiEmuSTALE_CONTEXT);
+                } else {
+                    require(current_frame, "KRKR_INPUT_STALE_FRAME", ShinkiEmuSTALE_CONTEXT);
+                }
+                if(current_frame) {
+                    item.event.x = static_cast<float>(v.x * displayed->info.logical.width / displayed->info.raster.width);
+                    item.event.y = static_cast<float>(v.y * displayed->info.logical.height / displayed->info.raster.height);
+                    require(std::isfinite(item.event.x) && std::isfinite(item.event.y) &&
+                        static_cast<double>(item.event.x) >= INT32_MIN && static_cast<double>(item.event.x) <= INT32_MAX &&
+                        static_cast<double>(item.event.y) >= INT32_MIN && static_cast<double>(item.event.y) <= INT32_MAX, "KRKR_POINTER_RANGE");
+                }
                 item.event.kind = 2;
-                item.event.x = static_cast<float>(v.x * displayed->info.logical.width / displayed->info.raster.width);
-                item.event.y = static_cast<float>(v.y * displayed->info.logical.height / displayed->info.raster.height);
-                require(std::isfinite(item.event.x) && std::isfinite(item.event.y) &&
-                    static_cast<double>(item.event.x) >= INT32_MIN && static_cast<double>(item.event.x) <= INT32_MAX &&
-                    static_cast<double>(item.event.y) >= INT32_MIN && static_cast<double>(item.event.y) <= INT32_MAX, "KRKR_POINTER_RANGE");
-                if(v.kind == ShinkiEmuINPUT_POINTER_BUTTON) {
-                    require(v.button >= 1 && v.button <= 5, "KRKR_POINTER_BUTTON", ShinkiEmuUNSUPPORTED);
+                if(cancelled) {
+                    // Input can be withdrawn after the displayed slot was recycled.
+                    item.event.kind = ShinkiKrkrEvent::PointerCancel;
+                    item.event.pointer_button = v.button - 1;
+                    item.event.value = current_frame;
+                } else if(button) {
                     s.input.push_back(item); item.event.kind = 3; item.event.pointer_button = v.button - 1; item.event.key_state = v.pressed ? 0 : 1;
                 }
             } else if(v.kind == ShinkiEmuINPUT_WHEEL) {
@@ -581,6 +598,13 @@ ShinkiEmuStatus android_context(void *vm, void *application, ShinkiEmuError *e) 
 ShinkiEmuStatus extension(ShinkiEmuBytes name, uint32_t version, const void **out) noexcept {
     if(!out) return ShinkiEmuINVALID_ARGUMENT;
     *out = nullptr;
+    constexpr std::string_view pointer_cancel_id = "shinki.emu.input_pointer_cancel";
+    if(version == ShinkiEmuINPUT_POINTER_CANCEL_VERSION && name.len == pointer_cancel_id.size() && name.data &&
+        std::memcmp(name.data, pointer_cancel_id.data(), pointer_cancel_id.size()) == 0) {
+        static const ShinkiEmuHeader pointer_cancel{sizeof(pointer_cancel), ShinkiEmuABI_VERSION};
+        *out = &pointer_cancel;
+        return ShinkiEmuOK;
+    }
 #if defined(__ANDROID__) && !defined(SHINKI_EMU_STATIC_CORE)
     constexpr std::string_view context_id = "shinki.emu.android_context";
     if(version == ShinkiEmuANDROID_CONTEXT_VERSION && name.len == context_id.size() && name.data &&

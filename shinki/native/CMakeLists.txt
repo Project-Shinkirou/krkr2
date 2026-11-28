@@ -40,3 +40,12 @@ target_include_directories(shinki_emu_krkr2_lifecycle_test PRIVATE "${CMAKE_CURR
 set_target_properties(shinki_emu_krkr2_lifecycle_test PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<0:>")
 add_dependencies(shinki_emu_krkr2 shinki_emu_krkr2_lifecycle_test)
+
+if(ENABLE_TESTS AND NOT (IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC))
+    find_package(Threads REQUIRED)
+    add_executable(shinki_emu_krkr2_input_test EXCLUDE_FROM_ALL NativeInputTest.cpp)
+    target_include_directories(shinki_emu_krkr2_input_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    target_link_libraries(shinki_emu_krkr2_input_test PRIVATE shinki_emu_krkr2 Threads::Threads)
+    set_target_properties(shinki_emu_krkr2_input_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<0:>")
+endif()

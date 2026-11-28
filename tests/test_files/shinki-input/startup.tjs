@@ -1,0 +1,27 @@
+// A real window and canvas; report delivered VM input through the host title service.
+class InputWindow extends Window {
+    var serial = 0;
+    function InputWindow() { super.Window(); }
+    function emit(event) { this.caption = "input:" + (++serial) + ":" + event; }
+    function onMouseDown(x, y, button, shift) {
+        if (button == 0) this.emit("down:" + x + "," + y);
+    }
+    function onClick(x, y) { this.emit("click:" + x + "," + y); }
+    function onMouseUp(x, y, button, shift) {
+        if (button == 0) this.emit("up:" + x + "," + y);
+        else if (button == 2) this.emit("mark");
+    }
+    function onKeyUp(key, shift) {
+        if (key == 65) this.emit("key-up");
+    }
+}
+
+var inputWindow = new InputWindow();
+var inputLayer = new Layer(inputWindow, null);
+inputLayer.setImageSize(64, 64);
+inputLayer.setSize(64, 64);
+inputLayer.fillRect(0, 0, 64, 64, 0x336699);
+inputLayer.visible = true;
+inputWindow.setInnerSize(64, 64);
+inputWindow.visible = true;
+inputWindow.update();

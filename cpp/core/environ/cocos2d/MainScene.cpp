@@ -1470,22 +1470,27 @@ void TVPDispatchWindowPointerMove(float x, float y) {
     if(auto window = TVPWindowLayer::TVPGetActiveWindow())
         TVPPostInputEvent(new tTVPOnMouseMoveInputEvent(window, static_cast<int>(x), static_cast<int>(y), TVPGetCurrentShiftKeyState()), TVP_EPT_DISCARDABLE);
 }
-void TVPDispatchWindowPointerButton(int button, bool pressed, float x, float y) {
+#ifdef KRKR2_SHINKI_EMU
+void TVPDispatchWindowPointerButton(int button, bool pressed, float x, float y, bool cancelled) {
+    if(button < mbLeft || button > mbX2) return;
     auto window = TVPWindowLayer::TVPGetActiveWindow();
-    if(!window || button < mbLeft || button > mbX2) return;
     const auto mouse = static_cast<tTVPMouseButton>(button);
     auto &scan = TVPWindowLayer::_scancode[TVPConvertMouseBtnToVKCode(mouse)];
     if(pressed) {
+        if(!window) return;
         scan = 0x11;
         TVPPostInputEvent(new tTVPOnMouseDownInputEvent(window, static_cast<int>(x), static_cast<int>(y), mouse, TVPGetCurrentShiftKeyState()));
     } else {
+        if(!window && !cancelled) return;
         const bool held = scan & 1;
         scan &= 0x10;
-        if(held && mouse == mbLeft)
+        if(!window) return;
+        if(held && !cancelled && mouse == mbLeft)
             TVPPostInputEvent(new tTVPOnClickInputEvent(window, static_cast<int>(x), static_cast<int>(y)));
         TVPPostInputEvent(new tTVPOnMouseUpInputEvent(window, static_cast<int>(x), static_cast<int>(y), mouse, TVPGetCurrentShiftKeyState()));
     }
 }
+#endif
 void TVPDispatchWindowWheel(int delta, float x, float y) {
     if(auto window = TVPWindowLayer::TVPGetActiveWindow())
         window->OnMouseWheel(TVPGetCurrentShiftKeyState(), delta, static_cast<int>(x), static_cast<int>(y));
