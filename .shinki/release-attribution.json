@@ -1,0 +1,10 @@
+{
+  "adapter_branch": "shinki",
+  "release_sequence": 3,
+  "upstream_identity": {
+    "repo": "https://github.com/2468785842/krkr2",
+    "ref_kind": "branch",
+    "ref_name": "main",
+    "commit": "dca7264572a63e753c1b07ca7053513d1751ce70"
+  }
+}

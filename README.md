@@ -26,7 +26,9 @@ The iOS input links the private archive via `shinki/ios-framework` and uses
 `@rpath/krkr2.framework/krkr2`; Manager signs the framework and puts resources
 under `cores/krkr2/Resources`. Android Java, AAR and Kotlin inputs are staged
 separately by the Android host workflow. A manual native staging run requires
-Git-tracked, reviewed attribution and never uploads a public binary.
+the Git-tracked [attribution](.shinki/release-attribution.json) and never
+uploads a public binary. The attribution records the existing Manager inventory
+pin and sequence; it does not reserve a Git tag.
 
 ---
 
