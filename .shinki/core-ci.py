@@ -45,10 +45,10 @@ def setup_android(target, env, ci):
         sdkmanager = sdk / "cmdline-tools/latest/bin/sdkmanager"
         with subprocess.Popen(["yes"], stdout=subprocess.PIPE) as yes:
             try:
-                subprocess.run([sdkmanager, "--sdk_root", sdk, "--licenses"], stdin=yes.stdout, check=True)
+                subprocess.run([sdkmanager, f"--sdk_root={sdk}", "--licenses"], stdin=yes.stdout, check=True)
             finally:
                 yes.terminate()
-        run([sdkmanager, "--sdk_root", sdk, "--channel=0", f"ndk;{NDK}"])
+        run([sdkmanager, f"--sdk_root={sdk}", "--channel=0", f"ndk;{NDK}"])
         ndk = sdk / "ndk" / NDK
     elif not ndk and sdk:
         ndk = Path(sdk) / "ndk" / NDK
