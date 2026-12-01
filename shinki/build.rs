@@ -93,6 +93,10 @@ fn build() -> Result<(), Box<dyn std::error::Error>> {
     for name in ["LICENSE", "MODIFICATIONS.md"] {
         manifest.licenses.push(BuildAsset { source: root.join(name), dest: format!("licenses/krkr2/{name}") });
     }
+    manifest.licenses.push(BuildAsset {
+        source: root.join(".shinki/NotoSansCJK-OFL-1.1.txt"),
+        dest: "licenses/krkr2/fonts/NotoSansCJK-OFL-1.1.txt".into(),
+    });
     let share = installation.prefix.join("share");
     for entry in fs::read_dir(share)? {
         let entry = entry?;
