@@ -1,0 +1,10 @@
+{
+  "display_name": "KrKr2",
+  "android_context": "required",
+  "implementations": [
+    {
+      "plugin_id": "krkr2",
+      "family_id": "krkr"
+    }
+  ]
+}
