@@ -2,7 +2,8 @@ name: ShinkiEMU native core
 
 on:
   pull_request:
-  push:
+    branches: [shinki]
+    paths-ignore: ['docs/**', '**/*.md', '**/*.rst']
   workflow_dispatch:
     inputs:
       attribution:
@@ -20,6 +21,10 @@ on:
           - aarch64-apple-ios-sim
           - x86_64-apple-ios
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -27,14 +32,19 @@ jobs:
   build:
     if: github.event_name != 'workflow_dispatch' || inputs.attribution == ''
     strategy:
+      max-parallel: 2
       fail-fast: false
       matrix:
-        include:
-          - { target: aarch64-linux-android, mode: standalone, runner: ubuntu-24.04 }
-          - { target: x86_64-linux-android, mode: standalone, runner: ubuntu-24.04 }
-          - { target: aarch64-apple-ios, mode: signed-input, runner: macos-15 }
-          - { target: aarch64-apple-ios-sim, mode: signed-input, runner: macos-15 }
-          - { target: x86_64-apple-ios, mode: signed-input, runner: macos-15-intel }
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' &&
+            '[{"target": "aarch64-linux-android", "mode": "standalone", "runner": "ubuntu-24.04"}]' ||
+            '[
+              {"target": "aarch64-linux-android", "mode": "standalone", "runner": "ubuntu-24.04"},
+              {"target": "x86_64-linux-android", "mode": "standalone", "runner": "ubuntu-24.04"},
+              {"target": "aarch64-apple-ios", "mode": "signed-input", "runner": "macos-15"},
+              {"target": "aarch64-apple-ios-sim", "mode": "signed-input", "runner": "macos-15"},
+              {"target": "x86_64-apple-ios", "mode": "signed-input", "runner": "macos-15-intel"}
+            ]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     steps:
