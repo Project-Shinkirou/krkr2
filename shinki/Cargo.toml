@@ -30,6 +30,6 @@ resolver = "3"
 
 [package.metadata.shinki]
 upstream = "https://github.com/2468785842/krkr2"
-upstream_revision = "dca7264572a63e753c1b07ca7053513d1751ce70"
+upstream_revision = "55cd95ed552b53fe9e6748fbe1f32478c3770d76"
 hosted_fork = "https://github.com/Project-Shinkirou/krkr2"
 hosted_fork_branch = "shinki"

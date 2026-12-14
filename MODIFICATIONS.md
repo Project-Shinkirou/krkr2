@@ -2,7 +2,7 @@
 
 Upstream: https://github.com/2468785842/krkr2
 
-Base: dca72645 (the complete upstream commit is recorded in `shinki/Cargo.toml`). Upstream engine, VM, renderer, mixer, plugins and game preferences remain in this repository. This is an independent `krkr2` core, not a forwarding adapter for `kirikiroid2-web`.
+Base: 55cd95ed (the complete upstream commit is recorded in `shinki/Cargo.toml`). Upstream engine, VM, renderer, mixer, plugins and game preferences remain in this repository. This is an independent `krkr2` core, not a forwarding adapter for `kirikiroid2-web`.
 
 The C ABI v3 adapter lives in `shinki/`. Its owner-thread, frame-lease, cancellation, modal-service and physical-input implementation is adapted from Project-Shinkirou/kirikiroid2-web at 74cf8356 (`shinki-apple-ios63`), under that adapter's MIT OR Apache-2.0 license. The engine embedding seams were ported to KrKr2's modular archive, thread and window layout; KrKr2 does not use the other fork's SDL runtime. Original upstream notices remain unchanged.
 
