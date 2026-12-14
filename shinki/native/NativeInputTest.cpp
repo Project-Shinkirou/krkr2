@@ -146,15 +146,12 @@ void exercise(const std::filesystem::path &fixture) {
         mark(4, "down:4,4\nup:4,4\n");
     }
 
-    enum class Cleanup { Focus, Suspend, Pause };
-    for(const auto reason : {Cleanup::Focus, Cleanup::Suspend, Cleanup::Pause}) {
+    enum class Cleanup { Focus, Suspend };
+    for(const auto reason : {Cleanup::Focus, Cleanup::Suspend}) {
         key(true);
         primary(true, 4);
         mark(4, "down:4,4\n");
-        if(reason == Cleanup::Pause) {
-            checked(api->control(session.get(), ShinkiEmuCONTROL_PAUSE, &error), error);
-            checked(api->control(session.get(), ShinkiEmuCONTROL_RESUME, &error), error);
-        } else {
+        {
             ShinkiEmuInputEvent window{};
             window.kind = ShinkiEmuINPUT_WINDOW;
             window.window = request.window;

@@ -47,7 +47,6 @@ mod lifecycle {
         fn shinki_krkr2_lifecycle_test_new() -> *mut c_void;
         fn shinki_krkr2_lifecycle_test_free(lifecycle: *mut c_void);
         fn shinki_krkr2_lifecycle_test_phase(lifecycle: *const c_void) -> u32;
-        fn shinki_krkr2_lifecycle_test_pause(lifecycle: *mut c_void, paused: u32);
         fn shinki_krkr2_lifecycle_test_waiting(lifecycle: *mut c_void, blocked: u32);
         fn shinki_krkr2_lifecycle_test_observe(
             lifecycle: *mut c_void,
@@ -77,9 +76,6 @@ mod lifecycle {
         }
         fn phase(&self) -> u32 {
             unsafe { shinki_krkr2_lifecycle_test_phase(self.0) }
-        }
-        fn pause(&self, paused: bool) {
-            unsafe { shinki_krkr2_lifecycle_test_pause(self.0, paused.into()) }
         }
         fn waiting(&self, blocked: bool) {
             unsafe { shinki_krkr2_lifecycle_test_waiting(self.0, blocked.into()) }
@@ -135,8 +131,6 @@ mod lifecycle {
         assert_eq!(lifecycle.phase(), shinki_emu_abi::SESSION_FINISHED);
         assert_eq!(close_status(shinki_emu_abi::OK), shinki_emu_abi::OK);
         // Host controls arriving after the exit do not hide it.
-        lifecycle.pause(true);
-        lifecycle.pause(false);
         lifecycle.waiting(true);
         assert_eq!(lifecycle.phase(), shinki_emu_abi::SESSION_FINISHED);
     }
@@ -156,9 +150,6 @@ mod lifecycle {
             assert!(!lifecycle.observe(ADVANCE_RUNNING, 0));
         }
         assert_eq!(lifecycle.phase(), shinki_emu_abi::SESSION_RUNNING);
-        lifecycle.pause(true);
-        assert_eq!(lifecycle.phase(), shinki_emu_abi::SESSION_PAUSED);
-        lifecycle.pause(false);
         lifecycle.waiting(true);
         assert_eq!(lifecycle.phase(), shinki_emu_abi::SESSION_WAITING);
         lifecycle.waiting(false);

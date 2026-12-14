@@ -21,9 +21,6 @@ void shinki_krkr2_lifecycle_test_free(void *p) noexcept { delete static_cast<shi
 std::uint32_t shinki_krkr2_lifecycle_test_phase(const void *p) noexcept {
     return static_cast<const shinki::krkr::Lifecycle *>(p)->phase();
 }
-void shinki_krkr2_lifecycle_test_pause(void *p, std::uint32_t paused) noexcept {
-    static_cast<shinki::krkr::Lifecycle *>(p)->pause(paused != 0);
-}
 void shinki_krkr2_lifecycle_test_waiting(void *p, std::uint32_t blocked) noexcept {
     static_cast<shinki::krkr::Lifecycle *>(p)->waiting(blocked != 0);
 }

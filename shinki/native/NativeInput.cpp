@@ -56,7 +56,6 @@ void NativeInput::release() {
         end_pointer(button, true);
     wheel_ = 0;
 }
-bool NativeInput::take_reset_clock() noexcept { return std::exchange(reset_clock_, false); }
 void NativeInput::apply(const ShinkiKrkrEvent &event) {
     switch(event.kind) {
     case 1: {
@@ -126,14 +125,6 @@ void NativeInput::apply(const ShinkiKrkrEvent &event) {
         if(event.value > 1) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_VISIBILITY");
         if(!event.value) release();
         break;
-    case 9: {
-        if(event.value > 1) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_SUSPEND");
-        const bool suspended = event.value != 0;
-        if(suspended_ && !suspended) reset_clock_ = true;
-        suspended_ = suspended;
-        if(suspended_) release();
-        break;
-    }
     case 10:
         if(auto window = TVPGetCurrentWindowNative()) window->Close();
         break;

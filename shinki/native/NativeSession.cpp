@@ -329,13 +329,12 @@ ShinkiKrkrAdvanceResult NativeSession::advance(std::uint64_t elapsed, const Shin
         // result below then reports the finished game to the owner.
         absorb_exit_unwind<EAbort, TJS::eTJSSilent>([this] { return exited_.load(); }, [&] {
             for(std::uint32_t i = 0; i < count; ++i) input_.apply(events[i]);
-            if(!input_.suspended()) tick(static_cast<float>(static_cast<double>(elapsed) / 1000000000.0));
+            tick(static_cast<float>(static_cast<double>(elapsed) / 1000000000.0));
         });
     }
     ShinkiKrkrAdvanceResult result{};
     result.state = exited_ ? 2 : 0;
     result.exit_code = exit_code_;
-    result.reset_clock = input_.take_reset_clock();
     result.frame_changed = changed_ && !exited_;
     return result;
 }

@@ -262,11 +262,6 @@ struct Session {
             native = std::make_unique<shinki::krkr::NativeSession>(options);
             native->boot(options);
             require(!stopping(), "KRKR_CANCELLED", ShinkiEmuCANCELLED);
-            if(window.suspended) {
-                ShinkiKrkrEvent suspend{}; suspend.kind = 9; suspend.value = 1;
-                native->advance(0, &suspend, 1);
-                lifecycle.pause(true);
-            }
             publish(*native);
             {
                 std::lock_guard<std::mutex> lock(mutex); opened = true;
@@ -299,7 +294,6 @@ struct Session {
                 begin_native_operation();
                 const auto result = native->advance(static_cast<uint64_t>(std::max<int64_t>(0, active_elapsed)), events.data(), static_cast<uint32_t>(events.size()));
                 pending.clear();
-                if(result.reset_clock) previous = Clock::now();
                 if(lifecycle.observe(result)) {
                     spdlog::info("KRKR_FINISHED exit_code={}", result.exit_code);
                     break;
@@ -498,10 +492,8 @@ ShinkiEmuStatus input(ShinkiEmuSession handle, const ShinkiEmuInputEvent *events
                 continue;
             } else if(v.kind == ShinkiEmuINPUT_WINDOW) {
                 window_state(v.window);
-                item.event.kind = 6; item.event.value = v.window.focused;
-                s.input.push_back(std::move(item));
-                item = {}; item.event.kind = 9; item.event.value = v.window.suspended;
-                if(!v.window.focused || v.window.suspended) s.held_keys.fill(false);
+                item.event.kind = 6; item.event.value = v.window.focused && !v.window.suspended;
+                if(!item.event.value) s.held_keys.fill(false);
             } else if(v.kind == ShinkiEmuINPUT_POINTER_MOVE || v.kind == ShinkiEmuINPUT_POINTER_BUTTON ||
                       v.kind == ShinkiEmuINPUT_POINTER_CANCEL) {
                 const bool cancelled = v.kind == ShinkiEmuINPUT_POINTER_CANCEL;
@@ -545,17 +537,10 @@ ShinkiEmuStatus input(ShinkiEmuSession handle, const ShinkiEmuInputEvent *events
         s.wake.notify_all();
     });
 }
-ShinkiEmuStatus control(ShinkiEmuSession handle, uint32_t command, ShinkiEmuError *e) noexcept {
+ShinkiEmuStatus control(ShinkiEmuSession handle, uint32_t, ShinkiEmuError *e) noexcept {
     return boundary(e, [&] {
-        auto &s = session(handle);
-        require(command == ShinkiEmuCONTROL_PAUSE || command == ShinkiEmuCONTROL_RESUME, "KRKR_CONTROL_UNSUPPORTED", ShinkiEmuUNSUPPORTED);
-        std::lock_guard<std::mutex> lock(s.mutex);
-        require(!s.ended && s.input.size() < 4096, "KRKR_CONTROL_STATE", ShinkiEmuINVALID_STATE);
-        Input item; item.event.kind = 9; item.event.value = command == ShinkiEmuCONTROL_PAUSE;
-        if(command == ShinkiEmuCONTROL_PAUSE) s.held_keys.fill(false);
-        s.input.push_back(std::move(item));
-        s.lifecycle.pause(command == ShinkiEmuCONTROL_PAUSE);
-        s.wake.notify_all();
+        (void)session(handle);
+        require(false, "KRKR_CONTROL_UNSUPPORTED", ShinkiEmuUNSUPPORTED);
     });
 }
 ShinkiEmuStatus state(ShinkiEmuSession handle, ShinkiEmuSessionState *out, ShinkiEmuError *e) noexcept {
