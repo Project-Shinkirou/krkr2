@@ -386,6 +386,7 @@ ShinkiEmuStatus open(const ShinkiEmuOpenRequest *r, ShinkiEmuOpenResult *out, Sh
         require(r->host.header.size >= sizeof(r->host) && r->host.header.version == ShinkiEmuABI_VERSION && r->host.cancellation.is_cancelled, "KRKR_HOST_HEADER");
         require(!r->host.window.request || r->host.window.invalidate, "KRKR_WINDOW_CANCELLATION_REQUIRED");
         require(!r->configuration_count, "KRKR_CONFIGURATION_UNSUPPORTED", ShinkiEmuUNSUPPORTED);
+        require(!r->module_owner, "KRKR_MODULE_OWNER_UNSUPPORTED");
         require(!r->render_extent.width && !r->render_extent.height, "KRKR_RENDER_EXTENT_UNSUPPORTED");
         window_state(r->window);
         require(!runtime_poisoned.load(), "KRKR_PREVIOUS_TEARDOWN_FAILED", ShinkiEmuINVALID_STATE);
@@ -537,12 +538,6 @@ ShinkiEmuStatus input(ShinkiEmuSession handle, const ShinkiEmuInputEvent *events
         s.wake.notify_all();
     });
 }
-ShinkiEmuStatus control(ShinkiEmuSession handle, uint32_t, ShinkiEmuError *e) noexcept {
-    return boundary(e, [&] {
-        (void)session(handle);
-        require(false, "KRKR_CONTROL_UNSUPPORTED", ShinkiEmuUNSUPPORTED);
-    });
-}
 ShinkiEmuStatus state(ShinkiEmuSession handle, ShinkiEmuSessionState *out, ShinkiEmuError *e) noexcept {
     if(out) *out = {};
     return boundary(e, [&] { auto &s = session(handle); require(out, "KRKR_STATE_NULL"); std::lock_guard<std::mutex> lock(s.mutex); *out = {s.lifecycle.phase(), 0, 1, s.output_epoch, s.failure_error}; });
@@ -581,8 +576,26 @@ ShinkiEmuStatus android_context(void *vm, void *application, ShinkiEmuError *e) 
 }
 #endif
 ShinkiEmuStatus extension(ShinkiEmuBytes name, uint32_t version, const void **out) noexcept {
-    if(!out) return ShinkiEmuINVALID_ARGUMENT;
+    if (!out) return ShinkiEmuINVALID_ARGUMENT;
     *out = nullptr;
+    if (!name.data) return ShinkiEmuINVALID_ARGUMENT;
+    if (version != 1) return ShinkiEmuUNSUPPORTED;
+    const std::string_view id(reinterpret_cast<const char *>(name.data), name.len);
+    if (id == "shinki.emu.cpu_frame") {
+        static const ShinkiEmuCpuFrameV1 table{{sizeof(table), 1}, frame};
+        *out = &table;
+        return ShinkiEmuOK;
+    }
+    if (id == "shinki.emu.probe") {
+        static const ShinkiEmuProbeV1 table{{sizeof(table), 1}, probe};
+        *out = &table;
+        return ShinkiEmuOK;
+    }
+    if (id == "shinki.emu.diagnostics") {
+        static const ShinkiEmuDiagnosticsSinkV1 table{{sizeof(table), 1}, initialize};
+        *out = &table;
+        return ShinkiEmuOK;
+    }
     constexpr std::string_view pointer_cancel_id = "shinki.emu.input_pointer_cancel";
     if(version == ShinkiEmuINPUT_POINTER_CANCEL_VERSION && name.len == pointer_cancel_id.size() && name.data &&
         std::memcmp(name.data, pointer_cancel_id.data(), pointer_cancel_id.size()) == 0) {
@@ -601,7 +614,8 @@ ShinkiEmuStatus extension(ShinkiEmuBytes name, uint32_t version, const void **ou
 #endif
     return ShinkiEmuUNSUPPORTED;
 }
-const ShinkiEmuCoreApi api{{sizeof(ShinkiEmuCoreApi), ShinkiEmuABI_VERSION}, initialize, describe, probe, open, input, control, state, frame, cancel, close, extension};
+const ShinkiEmuCoreApi api{{sizeof(ShinkiEmuCoreApi), ShinkiEmuABI_VERSION}, ShinkiEmuCORE_LAYOUT,
+    describe, open, input, state, cancel, close, extension};
 }
 #if defined(SHINKI_EMU_STATIC_CORE) && defined(__ANDROID__)
 extern "C" ShinkiEmuStatus shinki_emu_krkr2_set_resource_root(const uint8_t *path, size_t length) noexcept {

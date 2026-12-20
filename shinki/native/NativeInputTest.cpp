@@ -60,6 +60,11 @@ struct Trace {
 void exercise(const std::filesystem::path &fixture) {
     const ShinkiEmuCoreApi *api = nullptr;
     checked(shinki_emu_query(ShinkiEmuABI_VERSION, &api));
+    if (!api || api->header.size < sizeof(*api) || api->header.version != ShinkiEmuABI_VERSION || api->layout != ShinkiEmuCORE_LAYOUT)
+        throw std::runtime_error("ABI layout mismatch");
+    const ShinkiEmuCoreApi *legacy = api;
+    if (shinki_emu_query(3, &legacy) != ShinkiEmuUNSUPPORTED || legacy)
+        throw std::runtime_error("Legacy ABI must be rejected");
     const void *extension = nullptr;
     checked(api->extension(bytes("shinki.emu.input_pointer_cancel"), 1, &extension));
     const auto header = static_cast<const ShinkiEmuHeader *>(extension);
@@ -82,13 +87,21 @@ void exercise(const std::filesystem::path &fixture) {
             if(log->level <= ShinkiEmuLOG_WARN && log->message.len)
                 std::cerr << std::string_view(reinterpret_cast<const char *>(log->message.data), log->message.len) << '\n';
         }, nullptr};
-    checked(api->initialize(&diagnostics, &error), error);
+    checked(api->extension(bytes("shinki.emu.diagnostics"), 1, &extension));
+    const auto sink = static_cast<const ShinkiEmuDiagnosticsSinkV1 *>(extension);
+    if (!sink || sink->header.version != 1 || sink->header.size < sizeof(*sink) || !sink->initialize)
+        throw std::runtime_error("Invalid diagnostics extension");
+    checked(sink->initialize(&diagnostics, &error), error);
     ShinkiEmuOpenResult opened{};
     checked(api->open(&request, &opened, &error), error);
     const auto close = [api](void *session) { api->close(session, nullptr); };
     std::unique_ptr<void, decltype(close)> session(opened.session, close);
     ShinkiEmuFrameSurface frame{};
-    checked(api->frame(session.get(), {}, &frame, &error), error);
+    checked(api->extension(bytes("shinki.emu.cpu_frame"), 1, &extension));
+    const auto video = static_cast<const ShinkiEmuCpuFrameV1 *>(extension);
+    if (!video || video->header.version != 1 || video->header.size < sizeof(*video) || !video->frame)
+        throw std::runtime_error("Invalid frame extension");
+    checked(video->frame(session.get(), {}, &frame, &error), error);
     if(frame.state != ShinkiEmuFRAME_READY || !frame.cpu.release)
         throw std::runtime_error("Fixture did not present a frame");
     const std::unique_ptr<void, decltype(frame.cpu.release)> lease(frame.cpu.owner, frame.cpu.release);
