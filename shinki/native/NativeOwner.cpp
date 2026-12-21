@@ -360,7 +360,7 @@ ShinkiEmuStatus describe(ShinkiEmuDescriptor *out, ShinkiEmuError *e) noexcept {
     return boundary(e, [&] {
         require(out, "KRKR_DESCRIPTOR_NULL");
         static const ShinkiEmuBytes formats[] = {literal("xp3"), literal("tjs")};
-        *out = {{sizeof(*out), ShinkiEmuABI_VERSION}, literal("krkr"), literal("krkr2"), literal("0.1.0"), ShinkiEmuCAP_CPU_SURFACE, formats, 2, nullptr, 0,
+        *out = {{sizeof(*out), ShinkiEmuABI_VERSION}, literal("krkr"), literal("krkr2"), literal("0.1.0"), shinki_cpu_behavior, formats, 2, nullptr, 0,
             literal("KrKr2"), literal("KiriKiri"), {}};
     });
 }
@@ -615,7 +615,7 @@ ShinkiEmuStatus extension(ShinkiEmuBytes name, uint32_t version, const void **ou
     return ShinkiEmuUNSUPPORTED;
 }
 const ShinkiEmuCoreApi api{{sizeof(ShinkiEmuCoreApi), ShinkiEmuABI_VERSION}, ShinkiEmuCORE_LAYOUT,
-    describe, open, input, state, cancel, close, extension};
+    describe, open, input, state, cancel, close, shinki_extensions_v1<extension>};
 }
 #if defined(SHINKI_EMU_STATIC_CORE) && defined(__ANDROID__)
 extern "C" ShinkiEmuStatus shinki_emu_krkr2_set_resource_root(const uint8_t *path, size_t length) noexcept {
