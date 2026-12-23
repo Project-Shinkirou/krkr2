@@ -8,6 +8,9 @@
 #endif
 #include "NativeText.h"
 #include "shinki_emu.h"
+#ifdef SHINKI_SHARED_CPU_POOL
+#include <shinki_cpu_pool.hpp>
+#endif
 #include "NativeSession.h"
 #include "NativeLifecycle.h"
 #include "NativeAudio.h"
@@ -89,6 +92,11 @@ ShinkiEmuSurfaceInfo surface(ShinkiKrkrFrameInfo f) {
         ShinkiEmuALPHA_IGNORED, ShinkiEmuROWS_TOP_DOWN,
         {f.logical_width, f.logical_height}, {f.width, f.height}, f.stride};
 }
+#ifdef SHINKI_SHARED_CPU_POOL
+using Frames = shinki::CpuFramePool<3>;
+using Slot = Frames::Slot;
+#else
+// Compatibility for standalone builds using the older vendored C header.
 struct Frames;
 struct Slot {
     Frames *pool;
@@ -112,6 +120,7 @@ void release_frame(void *owner) noexcept {
     slot->leases.fetch_sub(1, std::memory_order_release);
     pool->release();
 }
+#endif
 struct Input { ShinkiKrkrEvent event{}; std::string characters; };
 struct Session {
     const uint64_t epoch;
@@ -131,7 +140,11 @@ struct Session {
     ShinkiEmuError host_failure_error{};
     std::vector<Input> input;
     std::array<bool, 96> held_keys{};
+#ifdef SHINKI_SHARED_CPU_POOL
+    Frames::Handle frames = Frames::create();
+#else
     std::unique_ptr<Frames, FramesRelease> frames{new Frames};
+#endif
     Slot *latest = nullptr;
     uint64_t output_epoch = 1, generation = 0;
     std::atomic<uint64_t> request_id{0};
@@ -209,12 +222,16 @@ struct Session {
         Slot *target = nullptr;
         {
             std::lock_guard<std::mutex> lock(mutex);
+#ifdef SHINKI_SHARED_CPU_POOL
+            target = frames->writable(latest);
+#else
             for(auto &slot : frames->slots)
                 if(&slot != latest && slot.leases.load(std::memory_order_acquire) == 0) {
                     target = &slot;
                     slot.identity = {}; // No input may borrow this slot during readback.
                     break;
                 }
+#endif
         }
         if(!target) return; // Bounded backpressure; dirty canvas remains pending.
         const auto info = native.frame_info();
@@ -566,8 +583,13 @@ ShinkiEmuStatus frame(ShinkiEmuSession handle, ShinkiEmuFrameIdentity previous, 
         if(previous.session_epoch == slot.identity.session_epoch && previous.output_epoch == slot.identity.output_epoch && previous.generation == slot.identity.generation) {
             out->state = ShinkiEmuFRAME_UNCHANGED; return;
         }
+#ifdef SHINKI_SHARED_CPU_POOL
+        out->state = ShinkiEmuFRAME_READY;
+        out->cpu = Frames::borrow(slot);
+#else
         slot.pool->owners.fetch_add(1, std::memory_order_relaxed); slot.leases.fetch_add(1, std::memory_order_relaxed);
         out->state = ShinkiEmuFRAME_READY; out->cpu = {{slot.pixels.get(), slot.length}, &slot, release_frame};
+#endif
     });
 }
 void cancel(ShinkiEmuSession handle) noexcept { if(handle) static_cast<Session *>(handle)->cancel(); }
