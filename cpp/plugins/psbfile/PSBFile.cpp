@@ -14,14 +14,28 @@
 
 namespace PSB {
 
+    namespace {
+        void seekChecked(TJS::tTJSBinaryStream *stream, std::uint64_t position,
+                         std::uint64_t length = 1) {
+            if(position > stream->GetSize() ||
+               length > stream->GetSize() - position)
+                throw std::runtime_error("PSB offset outside input");
+            stream->SetPosition(position);
+        }
+    } // namespace
+
     PSBFile::PSBFile() = default;
     PSBFile::~PSBFile() = default;
+    PSBFile::PSBFile(PSBFile &&) noexcept = default;
+    PSBFile &PSBFile::operator=(PSBFile &&) noexcept = default;
 
     void PSBFile::loadKeys(TJS::tTJSBinaryStream *stream) {
         const size_t len = nameIndexes.value.size();
         names.reserve(len);
         for(int i = 0; i < len; i++) {
-            stream->SetPosition(_header.offsetNames + nameIndexes[i]);
+            seekChecked(stream,
+                        static_cast<std::uint64_t>(_header.offsetNames) +
+                            nameIndexes[i]);
             names.push_back(PSB::Extension::readStringZeroTrim(stream));
         }
     }
@@ -33,7 +47,10 @@ namespace PSB {
             std::string codepoints;
             const auto index = nameIndexes[i];
             auto chr = namesData[index];
+            size_t remaining = namesData.value.size();
             while(chr != u'\0') {
+                if(remaining-- == 0)
+                    throw std::runtime_error("Cyclic PSB name table");
                 const auto code = namesData[chr];
                 const auto d = charset[code];
                 const auto realChr = chr - d;
@@ -87,7 +104,7 @@ namespace PSB {
             maxOffset = *std::max_element(offsets.cbegin(), offsets.cend());
         }
         for(const auto offset : offsets) {
-            stream->SetPosition(pos + offset);
+            seekChecked(stream, static_cast<std::uint64_t>(pos) + offset);
             auto obj = unpack(stream);
             if(obj != nullptr) {
                 if(typeid(obj.get()) == typeid(PSB::IPSBChild)) {
@@ -143,7 +160,7 @@ namespace PSB {
             std::uint32_t offset = 0;
             if(i < offsets.size()) {
                 offset = offsets[i];
-                stream->SetPosition(pos + offset);
+                seekChecked(stream, static_cast<std::uint64_t>(pos) + offset);
                 obj = unpack(stream, lazyLoad);
             } else {
                 LOGGER->warn("Bad PSB format: at position:{}, offset index {} "
@@ -188,7 +205,7 @@ namespace PSB {
         auto endPos = pos;
         auto dictionary = std::make_shared<PSBDictionary>(offsets.size());
         for(const auto offset : offsets) {
-            stream->SetPosition(pos + offset);
+            seekChecked(stream, static_cast<std::uint64_t>(pos) + offset);
             PSBNumber nameIdx(static_cast<PSBObjType>(stream->ReadI8LE()),
                               stream);
             auto name = PSBFile::names[static_cast<int>(nameIdx)];
@@ -221,6 +238,13 @@ namespace PSB {
     std::shared_ptr<PSB::IPSBValue>
     PSBFile::unpack(TJS::tTJSBinaryStream *stream, bool lazyLoad) {
 
+        if(_parseDepth >= 256)
+            throw std::runtime_error("PSB nesting limit exceeded");
+        struct DepthGuard {
+            unsigned &depth;
+            explicit DepthGuard(unsigned &value) : depth(value) { ++depth; }
+            ~DepthGuard() { --depth; }
+        } guard(_parseDepth);
         auto typeByte = stream->ReadI8LE();
 
         switch(auto type = static_cast<PSB::PSBObjType>(typeByte)) {
@@ -427,7 +451,7 @@ namespace PSB {
             _header = PSB::parsePSBHeader(stream);
         }
 
-        if(std::strcmp(_header.signature, PSB::PsbSignature) != 0) {
+        if(std::memcmp(_header.signature, PSB::PsbSignature, 4) != 0) {
             return false;
         }
 
@@ -437,12 +461,12 @@ namespace PSB {
             return false;
         }
 
-        if(_header.version > 3) {
-            LOGGER->critical("not support psb file format version > 3");
+        if(_header.version < 1 || _header.version > 4) {
+            LOGGER->critical("unsupported PSB version {}", _header.version);
             return false;
         }
 
-        stream->SetPosition(_header.offsetStrings);
+        seekChecked(stream, _header.offsetStrings);
         stringOffsets = PSB::PSBArray(
             stream->ReadI8LE() -
                 static_cast<std::uint8_t>(PSB::PSBObjType::ArrayN1) + 1,
@@ -459,7 +483,7 @@ namespace PSB {
                 stream);
             loadKeys(stream);
         } else {
-            stream->SetPosition(_header.offsetNames);
+            seekChecked(stream, _header.offsetNames);
             charset = PSB::PSBArray(
                 stream->ReadI8LE() -
                     static_cast<std::uint8_t>(PSB::PSBObjType::ArrayN1) + 1,
@@ -475,12 +499,12 @@ namespace PSB {
             loadNames();
         }
 
-        stream->SetPosition(_header.offsetChunkOffsets);
+        seekChecked(stream, _header.offsetChunkOffsets);
         chunkOffsets = PSB::PSBArray(
             stream->ReadI8LE() -
                 static_cast<std::uint8_t>(PSB::PSBObjType::ArrayN1) + 1,
             stream);
-        stream->SetPosition(_header.offsetChunkLengths);
+        seekChecked(stream, _header.offsetChunkLengths);
         chunkLengths = PSB::PSBArray(
             stream->ReadI8LE() -
                 static_cast<std::uint8_t>(PSB::PSBObjType::ArrayN1) + 1,
@@ -490,12 +514,13 @@ namespace PSB {
         resources.reserve(chunkLengths.value.size());
 
         if(_header.version >= 4) {
-            stream->SetPosition(_header.offsetExtraChunkOffsets);
+            seekChecked(stream, _header.offsetExtraChunkData, 0);
+            seekChecked(stream, _header.offsetExtraChunkOffsets);
             extraChunkOffsets = PSB::PSBArray(
                 stream->ReadI8LE() -
                     static_cast<std::uint8_t>(PSB::PSBObjType::ArrayN1) + 1,
                 stream);
-            stream->SetPosition(_header.offsetExtraChunkLengths);
+            seekChecked(stream, _header.offsetExtraChunkLengths);
             extraChunkLengths = PSB::PSBArray(
                 stream->ReadI8LE() -
                     static_cast<std::uint8_t>(PSB::PSBObjType::ArrayN1) + 1,
@@ -504,7 +529,7 @@ namespace PSB {
             extraResources.reserve(extraChunkLengths.value.size());
         }
 
-        stream->SetPosition(_header.offsetEntries);
+        seekChecked(stream, _header.offsetEntries);
         auto obj = unpack(stream);
         if(!obj) {
             LOGGER->error("Can not parse objects");
@@ -528,30 +553,32 @@ namespace PSB {
 
     bool PSBFile::loadPSBFile(const ttstr &filePath) {
         LOGGER->debug("load psb file: {}", filePath.AsStdString());
-        auto *rawStream = TVPCreateStream(filePath);
-        if(!rawStream) {
-            return false;
-        }
-
         try {
-            _stream = openDecompressedStream(rawStream);
+            std::unique_ptr<tTJSBinaryStream> stream(TVPCreateStream(filePath));
+            return loadPSBStream(stream.get());
         } catch(const std::exception &ex) {
-            LOGGER->error("failed to decompress psb stream: {}", ex.what());
-            delete rawStream;
+            LOGGER->error("failed to load psb file: {}", ex.what());
             return false;
         }
-        delete rawStream;
+    }
 
-        if(!_stream) {
+    bool PSBFile::loadPSBStream(TJS::tTJSBinaryStream *stream) {
+        if(!stream)
+            return false;
+        try {
+            PSBFile candidate;
+            candidate._seed = _seed;
+            candidate._decryptClo = _decryptClo;
+            candidate._stream = openDecompressedStream(stream);
+            if(!candidate._stream || candidate._stream->GetSize() < 40 ||
+               !candidate.loadFromStream(candidate._stream.get()))
+                return false;
+            *this = std::move(candidate);
+            return true;
+        } catch(const std::exception &ex) {
+            LOGGER->error("failed to load psb stream: {}", ex.what());
             return false;
         }
-
-        if(!loadFromStream(_stream.get())) {
-            _stream.reset();
-            return false;
-        }
-
-        return true;
     }
 
     void PSBFile::loadResource(PSBResource &res,
@@ -563,7 +590,10 @@ namespace PSB {
         auto index = static_cast<int>(res.index.value());
         auto offset = chunkOffsets[index];
         auto length = chunkLengths[index];
-        stream->SetPosition(_header.offsetChunkData + offset);
+        seekChecked(stream,
+                    static_cast<std::uint64_t>(_header.offsetChunkData) +
+                        offset,
+                    length);
         std::vector<std::uint8_t> tmp(length);
         stream->ReadBuffer(tmp.data(), length);
         res.data = std::move(tmp);
@@ -578,7 +608,10 @@ namespace PSB {
         auto index = static_cast<int>(res.index.value());
         auto offset = extraChunkOffsets[index];
         auto length = extraChunkLengths[index];
-        stream->SetPosition(_header.offsetExtraChunkData + offset);
+        seekChecked(stream,
+                    static_cast<std::uint64_t>(_header.offsetExtraChunkData) +
+                        offset,
+                    length);
         std::vector<std::uint8_t> tmp(length);
         stream->ReadBuffer(tmp.data(), length);
         res.data = std::move(tmp);
