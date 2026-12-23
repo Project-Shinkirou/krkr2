@@ -187,6 +187,7 @@ void NativeSession::ready(void *context, tTJSNI_BaseWindow *window, iTVPTexture2
     self.window_ = window;
     self.logical_width_ = width;
     self.logical_height_ = height;
+    if(self.dirty_) self.presentation_.submit(texture);
     self.changed_ |= self.dirty_;
     self.dirty_ = false;
 }
@@ -297,13 +298,14 @@ void NativeSession::boot(const ShinkiKrkrBootOptions &options) {
 }
 ShinkiKrkrFrameInfo NativeSession::frame_info() const {
     check_thread();
-    if(!texture_ || texture_->GetFormat() != TVPTextureFormat::RGBA)
+    auto *frame = presentation_.get(texture_);
+    if(!frame || frame->GetFormat() != TVPTextureFormat::RGBA)
         throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_FRAME_FORMAT");
-    return frame_geometry(*texture_, logical_width_, logical_height_);
+    return frame_geometry(*frame, logical_width_, logical_height_);
 }
 void NativeSession::copy_frame(const ShinkiKrkrFrameInfo &expected, std::uint8_t *target, std::uint64_t bytes) {
     const auto actual = frame_info();
-    copy_texture(*texture_, expected, actual, target, bytes);
+    presentation_.copy(texture_, expected, actual, target, bytes);
     changed_ = false;
 }
 ShinkiKrkrAdvanceResult NativeSession::advance(std::uint64_t elapsed, const ShinkiKrkrEvent *events, std::uint32_t count) {
@@ -328,6 +330,7 @@ void NativeSession::shutdown() {
     const auto cleanup = [&](auto &&call) {
         try { call(); } catch(...) { if(!failure) failure = std::current_exception(); }
     };
+    presentation_.reset();
     if(texture_) { cleanup([&] { texture_->Release(); }); texture_ = nullptr; }
     if(installed_ && !TVPSystemUninitCalled) cleanup([] { TVPSystemUninit(); });
     if(installed_) cleanup([] { delete Application; Application = nullptr; });

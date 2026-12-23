@@ -1,5 +1,6 @@
 #pragma once
 #include "NativeOwner.h"
+#include "NativePresentation.h"
 #include "NativeInput.h"
 #include "NativeLifecycle.h"
 #include "environ/EmbeddedSession.h"
@@ -18,6 +19,7 @@ class NativeSession final {
     std::unique_ptr<HostModal> modal_;
     std::unique_ptr<TVPAppDelegate> app_;
     iTVPTexture2D *texture_ = nullptr;
+    NativePresentation presentation_;
     tTJSNI_BaseWindow *window_ = nullptr;
     unsigned int logical_width_ = 0, logical_height_ = 0;
     bool installed_ = false, launched_ = false;
