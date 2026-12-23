@@ -42,6 +42,9 @@ set_target_properties(shinki_emu_krkr2_lifecycle_test PROPERTIES
 add_dependencies(shinki_emu_krkr2 shinki_emu_krkr2_lifecycle_test)
 
 if(ENABLE_TESTS AND NOT (IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC))
+    add_executable(shinki_emu_krkr2_frame_test NativeFrameTest.cpp)
+    target_include_directories(shinki_emu_krkr2_frame_test PRIVATE include)
+    add_test(NAME krkr2_frame_copy COMMAND shinki_emu_krkr2_frame_test)
     add_executable(shinki_emu_krkr2_input_state_test NativeInput.cpp NativeInputStateTest.cpp)
     target_include_directories(shinki_emu_krkr2_input_state_test PRIVATE include ../../cpp/core/environ)
     add_test(NAME krkr_input_state COMMAND shinki_emu_krkr2_input_state_test)
