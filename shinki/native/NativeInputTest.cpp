@@ -1,4 +1,6 @@
 #include "shinki_emu.h"
+#include <atomic>
+#include <cmath>
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -73,7 +75,33 @@ void exercise(const std::filesystem::path &fixture) {
 
     Trace trace;
     const auto game = std::filesystem::absolute(fixture).u8string();
+    checked(api->extension(bytes("shinki.emu.audio_output"), 1, &extension));
+    const auto audioHeader = static_cast<const ShinkiEmuHeader *>(extension);
+    if(!audioHeader || audioHeader->size < sizeof(*audioHeader) || audioHeader->version != 1)
+        throw std::runtime_error("Invalid host audio marker");
+
+    // Headless tests still mix PCM and advance the playback clock.
+    std::atomic<uint64_t> played{0};
+    ShinkiEmuAudioOutputV1 audioSink{
+        {sizeof(audioSink), 1}, &played,
+        [](void *p, const float *pcm, size_t frames) -> ShinkiEmuStatus {
+            for(size_t i = 0; i < 2 * frames; ++i)
+                if(!std::isfinite(pcm[i])) return ShinkiEmuCORE_ERROR;
+            static_cast<std::atomic<uint64_t> *>(p)->fetch_add(frames);
+            return ShinkiEmuOK;
+        },
+        [](void *) -> ShinkiEmuStatus { return ShinkiEmuOK; },
+        [](void *p, ShinkiEmuAudioProgressV1 *out) -> ShinkiEmuStatus {
+            const auto frames = static_cast<std::atomic<uint64_t> *>(p)->load();
+            *out = {frames, frames};
+            return ShinkiEmuOK;
+        },
+        [](void *) {}
+    };
+    const ShinkiEmuServiceEntry audio{bytes("shinki.emu.audio_output"), 1, sizeof(audioSink), &audioSink};
     ShinkiEmuOpenRequest request{};
+    request.services = &audio;
+    request.service_count = 1;
     request.header = {sizeof(request), ShinkiEmuABI_VERSION};
     request.game_path = bytes(game);
     request.session_epoch = 1;
@@ -184,6 +212,7 @@ void exercise(const std::filesystem::path &fixture) {
     primary(false, 4);
     mark(4, "down:4,4\nclick:4,4\nup:4,4\n");
     checked(api->close(session.release(), &error), error);
+    if(!played.load()) throw std::runtime_error("Host audio clock never advanced");
 }
 }
 

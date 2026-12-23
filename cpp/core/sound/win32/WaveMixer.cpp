@@ -727,6 +727,36 @@ void tTVPSoundBufferAL::checkerr(const char *funcname) {
 #endif
 }
 
+#ifdef KRKR2_SHINKI_EMU
+// Match AudioOutputV1 directly. The existing stream converter and mixer
+// supply stereo float PCM without opening Oboe or OpenAL.
+class tTVPAudioRendererHost final : public iTVPAudioRenderer {
+public:
+    bool Init() override {
+        _spec.format = TVPAudioSampleFormat::F32;
+        _spec.freq = 48000;
+        _spec.channels = 2;
+        _frame_size = _spec.frame_size =
+            TVPAudioSpec::calcFrameSize(_spec.format, _spec.channels);
+        SetupMixer();
+        return true;
+    }
+};
+
+void TVPInstallHostAudioRenderer() {
+    if(TVPAudioRenderer)
+        throw std::runtime_error("KrKr2 audio renderer already installed");
+    auto *renderer = new tTVPAudioRendererHost;
+    renderer->Init();
+    TVPAudioRenderer = renderer;
+}
+
+void TVPMixHostAudio(float *pcm, int frames) {
+    TVPAudioRenderer->FillBuffer(reinterpret_cast<uint8_t *>(pcm),
+                                 frames * 2 * sizeof(float));
+}
+#endif
+
 static iTVPAudioRenderer *CreateAudioRenderer() {
     iTVPAudioRenderer *renderer = nullptr;
 #ifdef __ANDROID__

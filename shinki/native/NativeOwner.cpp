@@ -10,6 +10,7 @@
 #include "shinki_emu.h"
 #include "NativeSession.h"
 #include "NativeLifecycle.h"
+#include "NativeAudio.h"
 #include "NativeLog.h"
 #ifdef __ANDROID__
 #include "AndroidHost.h"
@@ -30,6 +31,9 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+
+extern void TVPInstallHostAudioRenderer();
+extern void TVPMixHostAudio(float *, int);
 
 namespace {
 #if defined(SHINKI_EMU_STATIC_CORE) && defined(__ANDROID__)
@@ -112,6 +116,7 @@ struct Input { ShinkiKrkrEvent event{}; std::string characters; };
 struct Session {
     const uint64_t epoch;
     ShinkiEmuHostServices host;
+    shinki::krkr::NativeAudio audio;
     ShinkiEmuWindowState window;
     std::string game, resources, writable;
     std::thread worker;
@@ -136,6 +141,7 @@ struct Session {
     }
     void cancel() noexcept {
         if(!cancelled.exchange(true, std::memory_order_acq_rel)) {
+            audio.cancel();
             if(host.window.invalidate) host.window.invalidate(host.window.context, epoch, 1);
             if(host.text.invalidate) host.text.invalidate(host.text.context, epoch, 1);
         }
@@ -260,6 +266,7 @@ struct Session {
             begin_native_operation();
             require(!stopping(), "KRKR_CANCELLED", ShinkiEmuCANCELLED);
             native = std::make_unique<shinki::krkr::NativeSession>(options);
+            if(audio.enabled()) TVPInstallHostAudioRenderer();
             native->boot(options);
             require(!stopping(), "KRKR_CANCELLED", ShinkiEmuCANCELLED);
             publish(*native);
@@ -292,13 +299,20 @@ struct Session {
                 // A script may handle a failed request. Only retain its first
                 // cause for the current native operation, not subsequent ticks.
                 begin_native_operation();
-                const auto result = native->advance(static_cast<uint64_t>(std::max<int64_t>(0, active_elapsed)), events.data(), static_cast<uint32_t>(events.size()));
+                const auto elapsed_ns = static_cast<uint64_t>(std::max<int64_t>(0, active_elapsed));
+                const auto audio_status = audio.advance(elapsed_ns, TVPMixHostAudio);
+                require(audio_status == ShinkiEmuOK, "KRKR_AUDIO_WRITE", audio_status);
+                const auto result = native->advance(elapsed_ns, events.data(), static_cast<uint32_t>(events.size()));
                 pending.clear();
                 if(lifecycle.observe(result)) {
                     spdlog::info("KRKR_FINISHED exit_code={}", result.exit_code);
                     break;
                 }
                 if(result.frame_changed) publish(*native);
+            }
+            if(!stopping()) {
+                const auto audio_status = audio.flush();
+                require(audio_status == ShinkiEmuOK, "KRKR_AUDIO_FLUSH", audio_status);
             }
         });
         if(status != ShinkiEmuOK && status != ShinkiEmuCANCELLED) {
@@ -394,6 +408,7 @@ ShinkiEmuStatus open(const ShinkiEmuOpenRequest *r, ShinkiEmuOpenResult *out, Sh
         std::unique_ptr<Session> s;
         try {
             s = std::make_unique<Session>(*r);
+            require(s->audio.bind(*r) == ShinkiEmuOK, "KRKR_AUDIO_SERVICE");
             auto path = std::filesystem::absolute(std::filesystem::u8path(text(r->game_path)));
             if(!std::filesystem::is_directory(path)) path = path.parent_path();
             s->game = path.u8string();
@@ -581,6 +596,11 @@ ShinkiEmuStatus extension(ShinkiEmuBytes name, uint32_t version, const void **ou
     if (!name.data) return ShinkiEmuINVALID_ARGUMENT;
     if (version != 1) return ShinkiEmuUNSUPPORTED;
     const std::string_view id(reinterpret_cast<const char *>(name.data), name.len);
+    if (id == shinki::krkr::audio_name) {
+        static const ShinkiEmuHeader marker{sizeof(ShinkiEmuHeader), ShinkiEmuAUDIO_OUTPUT_VERSION};
+        *out = &marker;
+        return ShinkiEmuOK;
+    }
     if (id == "shinki.emu.cpu_frame") {
         static const ShinkiEmuCpuFrameV1 table{{sizeof(table), 1}, frame};
         *out = &table;
