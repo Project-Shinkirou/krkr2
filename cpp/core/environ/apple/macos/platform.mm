@@ -19,7 +19,6 @@
 #include <sys/time.h>
 #include <sys/sysctl.h>
 
-#import <CoreServices/CoreServices.h>
 #import <Foundation/Foundation.h>
 #if !TARGET_OS_IPHONE
 #import <Cocoa/Cocoa.h>
@@ -33,8 +32,9 @@
 #include "Platform.h"
 #include "tjsString.h"
 #include "EmbeddedModal.h"
-#include "EmbeddedSession.h"
-#include "Exception.h"
+#if defined(KRKR2_SHINKI_EMU)
+#include "EmbeddedExit.h"
+#endif
 
 //bool initWindow(cocos2d::GLView* glView) {
 //
@@ -227,13 +227,12 @@ bool TVPCheckStartupArg() {
 void TVPControlAdDialog(int, int, int) { /*pass*/ }
 
 void TVPExitApplication(int code) {
-    if(const auto host = TVPGetEmbeddedSessionHost()) {
-        host->request_exit(host->context, code);
-        throw EAbort(TJS_W("embedded session exit"));
-    }
-    // clear some static data for memory leak detect
+#if defined(KRKR2_SHINKI_EMU)
+    TVPExitEmbeddedSession(code);
+#else
     TVPDeliverCompactEvent(TVP_COMPACT_LEVEL_MAX);
     exit(code);
+#endif
 }
 
 void TVPForceSwapBuffer() { /* pass */ }

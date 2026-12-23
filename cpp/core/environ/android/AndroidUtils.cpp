@@ -31,8 +31,9 @@
 #include "EventIntf.h"
 #include "RenderManager.h"
 #include <sys/stat.h>
-#include "EmbeddedSession.h"
-#include "Exception.h"
+#if defined(KRKR2_SHINKI_EMU)
+#include "EmbeddedExit.h"
+#endif
 
 USING_NS_CC;
 
@@ -917,12 +918,8 @@ std::string TVPGetCurrentLanguage() {
 }
 
 void TVPExitApplication(int code) {
-    if(const auto host = TVPGetEmbeddedSessionHost()) {
-        host->request_exit(host->context, code);
-        throw EAbort(TJS_W("embedded session exit"));
-    }
 #if defined(KRKR2_SHINKI_EMU)
-    throw EAbort(TJS_W("embedded session owner unavailable"));
+    TVPExitEmbeddedSession(code);
 #else
     TVPDeliverCompactEvent(TVP_COMPACT_LEVEL_MAX);
     if(!TVPIsSoftwareRenderManager())

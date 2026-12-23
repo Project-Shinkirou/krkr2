@@ -43,6 +43,12 @@ add_dependencies(shinki_emu_krkr2 shinki_emu_krkr2_lifecycle_test)
 
 if(ENABLE_TESTS AND NOT (IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC))
     find_package(Threads REQUIRED)
+    add_executable(shinki_emu_krkr2_exit_test NativeExitTest.cpp)
+    target_include_directories(shinki_emu_krkr2_exit_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp/core/environ"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp/core/utils")
+    add_test(NAME krkr2_embedded_exit COMMAND shinki_emu_krkr2_exit_test)
     add_executable(shinki_emu_krkr2_audio_test NativeAudioTest.cpp)
     target_include_directories(shinki_emu_krkr2_audio_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_link_libraries(shinki_emu_krkr2_audio_test PRIVATE Threads::Threads)
