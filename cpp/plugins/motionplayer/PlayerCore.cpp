@@ -1415,7 +1415,6 @@ namespace motion {
             }
         }
 
-        bool restoredTimelines = false;
         if(getObjectProperty(data, TJS_W("timelines"), value) &&
            value.Type() == tvtObject && value.AsObjectNoAddRef() != nullptr) {
             ensureMotionLoaded();
@@ -1423,7 +1422,7 @@ namespace motion {
                 detail::primeTimelineStates(_runtime->timelines,
                                             *_runtime->activeMotion);
             }
-            _runtime->playingTimelineLabels.clear();
+            stopTimeline(ttstr());
 
             const auto count = getObjectCount(value);
             for(tjs_int index = 0; index < count; ++index) {
@@ -1446,11 +1445,11 @@ namespace motion {
                     continue;
                 }
 
-                restoredTimelines = true;
+                if(it->second.playing)
+                    continue;
                 it->second.playing = true;
                 _runtime->playingTimelineLabels.push_back(key);
                 it->second.controlInitialized = false;
-                it->second.controlLastAppliedTime = it->second.currentTime;
                 it->second.controlFrameCursor.clear();
                 it->second.controlTrackValues.clear();
                 it->second.controlTrackAnimators.clear();
@@ -1468,26 +1467,14 @@ namespace motion {
                     it->second.currentTime = currentTimeValue.AsReal();
                 }
 
+                it->second.controlLastAppliedTime = it->second.currentTime;
+
                 tTJSVariant blendRatioValue;
                 if(getObjectProperty(item, TJS_W("blendRatio"),
                                      blendRatioValue) &&
                    blendRatioValue.Type() != tvtVoid) {
                     it->second.blendRatio = blendRatioValue.AsReal();
                 }
-            }
-        }
-
-        if(!restoredTimelines && ensureMotionLoaded()) {
-            if(_runtime->timelines.empty()) {
-                detail::primeTimelineStates(_runtime->timelines,
-                                            *_runtime->activeMotion);
-            }
-            const auto &primary =
-                !_runtime->activeMotion->mainTimelineLabels.empty()
-                ? _runtime->activeMotion->mainTimelineLabels
-                : _runtime->activeMotion->diffTimelineLabels;
-            for(const auto &label : primary) {
-                playTimeline(detail::widen(label), PlayFlagForce);
             }
         }
 

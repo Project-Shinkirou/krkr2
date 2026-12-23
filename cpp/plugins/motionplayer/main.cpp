@@ -310,6 +310,7 @@ NCB_REGISTER_SUBCLASS_DELAY(EmotePlayer) {
     NCB_PROPERTY(priorDraw, getPriorDraw, setPriorDraw);
     NCB_PROPERTY(frameLastTime, getFrameLastTime, setFrameLastTime);
     NCB_PROPERTY(frameLoopTime, getFrameLoopTime, setFrameLoopTime);
+    NCB_PROPERTY(speed, getSpeed, setSpeed);
     NCB_PROPERTY(loopTime, getLoopTime, setLoopTime);
     NCB_PROPERTY(processedMeshVerticesNum, getProcessedMeshVerticesNum,
                  setProcessedMeshVerticesNum);
@@ -600,6 +601,7 @@ NCB_REGISTER_CLASS(D3DEmotePlayer) {
     NCB_PROPERTY(priorDraw, getPriorDraw, setPriorDraw);
     NCB_PROPERTY(frameLastTime, getFrameLastTime, setFrameLastTime);
     NCB_PROPERTY(frameLoopTime, getFrameLoopTime, setFrameLoopTime);
+    NCB_PROPERTY(speed, getSpeed, setSpeed);
     NCB_PROPERTY(loopTime, getLoopTime, setLoopTime);
     NCB_PROPERTY(processedMeshVerticesNum, getProcessedMeshVerticesNum,
                  setProcessedMeshVerticesNum);

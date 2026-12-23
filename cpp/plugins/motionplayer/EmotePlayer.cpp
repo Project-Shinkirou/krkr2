@@ -7,6 +7,7 @@
 //
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 #include "EmotePlayer.h"
@@ -212,6 +213,7 @@ namespace motion {
         copy->_bustScale = _bustScale;
         copy->_bodyScale = _bodyScale;
         copy->_progress = _progress;
+        copy->_speedRatio = _speedRatio;
         copy->_modified = _modified;
         copy->_drawVisible = _drawVisible;
         copy->_drawOpacity = _drawOpacity;
@@ -284,10 +286,28 @@ namespace motion {
         _modified = true;
     }
 
-    tTJSVariant EmotePlayer::serialize() { return _player.serialize(); }
+    tTJSVariant EmotePlayer::serialize() {
+        auto data = _player.serialize();
+        auto *dictionary = data.AsObjectNoAddRef();
+        const tTJSVariant speed(_speedRatio);
+        dictionary->PropSet(TJS_MEMBERENSURE, TJS_W("speedRatio"), nullptr,
+                            &speed, dictionary);
+        return data;
+    }
 
     void EmotePlayer::unserialize(tTJSVariant data) {
         _player.unserialize(data);
+        if(data.Type() == tvtObject) {
+            auto *dictionary = data.AsObjectNoAddRef();
+            tTJSVariant speed;
+            if(dictionary &&
+               TJS_SUCCEEDED(dictionary->PropGet(TJS_MEMBERMUSTEXIST,
+                                                 TJS_W("speedRatio"), nullptr,
+                                                 &speed, dictionary)) &&
+               speed.Type() != tvtVoid) {
+                _speedRatio = speed.AsReal();
+            }
+        }
         _modified = true;
     }
 
@@ -818,13 +838,18 @@ namespace motion {
     }
 
     void EmotePlayer::progress(double dt) {
+        if(!std::isfinite(_speedRatio) || _speedRatio <= 0.0 ||
+           !std::isfinite(dt)) {
+            return;
+        }
         if(dt < 0.0 || dt > 60000.0) {
             LOGGER->warn("EmotePlayer::progress({}): clamping abnormal dt to 0",
                          dt);
             dt = 0.0;
         }
         _progress += dt;
-        _player.progressMsLike_0x6D2A54(dt);
+        const double adjusted = (dt * DefaultSpeedRatio) / _speedRatio;
+        _player.progressMsLike_0x6D2A54(adjusted);
         _modified = true;
     }
 

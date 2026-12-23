@@ -109,6 +109,8 @@ namespace motion {
 
         [[nodiscard]] bool getAnimating() const;
 
+        void setSpeed(double v) { _speedRatio = v; }
+        [[nodiscard]] double getSpeed() const { return _speedRatio; }
         void setProgress(double v) { _progress = v; }
         [[nodiscard]] double getProgress() const { return _progress; }
 
@@ -266,6 +268,8 @@ namespace motion {
         double _partsScale = 1.0;
         double _bustScale = 1.0;
         double _bodyScale = 1.0;
+        static constexpr double DefaultSpeedRatio = 1000.0 / 60.0;
+        double _speedRatio = DefaultSpeedRatio;
         double _progress = 0.0;
         bool _modified = false;
         bool _drawVisible = true;
