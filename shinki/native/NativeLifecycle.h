@@ -6,6 +6,31 @@
 #include <utility>
 
 namespace shinki::krkr {
+// An exit callback may run between owner ticks. Publish the entire signed
+// exit code and the completion flag together, including for a zero exit.
+class SessionExit {
+    static constexpr std::int64_t running = std::int64_t{1} << 32;
+    std::atomic<std::int64_t> code_{running};
+public:
+    void request(std::int32_t code) noexcept {
+        code_.store(code, std::memory_order_release);
+    }
+    bool requested() const noexcept {
+        return code_.load(std::memory_order_acquire) != running;
+    }
+    ShinkiKrkrAdvanceResult snapshot(bool changed) const noexcept {
+        const auto code = code_.load(std::memory_order_acquire);
+        ShinkiKrkrAdvanceResult result{};
+        if(code == running) {
+            result.frame_changed = changed;
+        } else {
+            result.state = 2;
+            result.exit_code = static_cast<std::int32_t>(code);
+        }
+        return result;
+    }
+};
+
 // Host-visible session phase. The original exit paths (System.exit,
 // System.terminate, the main-window close accepted by onCloseQuery, and the
 // exit after an error dialog) all end in TVPExitApplication, which the embedded

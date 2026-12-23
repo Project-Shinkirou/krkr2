@@ -10,7 +10,7 @@ namespace {
 struct Silent {};
 struct Result {
     int calls = 0;
-    int code = 0;
+    shinki::krkr::SessionExit exit;
 };
 
 bool rejectOrphanExit() {
@@ -26,8 +26,10 @@ bool rejectOrphanExit() {
 
 int main() {
     if(!rejectOrphanExit()) return 1;
-    for(const int code : {0, 42, -1}) {
+    for(const int code : {0, 42, -1, INT32_MIN, INT32_MAX}) {
         Result result;
+        const auto active = result.exit.snapshot(true);
+        if(result.exit.requested() || active.state || active.exit_code || !active.frame_changed) return 6;
         TVPEmbeddedSessionHost host{
             &result, "gpu",
             [](void *, tTJSNI_BaseWindow *) {},
@@ -35,16 +37,17 @@ int main() {
             [](void *context, int value) {
                 auto &out = *static_cast<Result *>(context);
                 ++out.calls;
-                out.code = value;
+                out.exit.request(value);
             },
             [](void *, iWindowLayer *, bool) { return false; },
             [](void *, iWindowLayer *, const std::string &) {}
         };
         if(!TVPInstallEmbeddedSessionHost(&host)) return 2;
         shinki::krkr::absorb_exit_unwind<EAbort, Silent>(
-            [&] { return result.calls != 0; },
+            [&] { return result.exit.requested(); },
             [&] { TVPExitEmbeddedSession(code); });
-        if(result.calls != 1 || result.code != code) return 3;
+        const auto ended = result.exit.snapshot(true);
+        if(result.calls != 1 || ended.state != 2 || ended.exit_code != code || ended.frame_changed) return 3;
         if(!TVPRemoveEmbeddedSessionHost(&host)) return 4;
         if(!rejectOrphanExit()) return 5;
     }

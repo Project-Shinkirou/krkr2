@@ -1,6 +1,7 @@
 #pragma once
 #include "NativeOwner.h"
 #include "NativeInput.h"
+#include "NativeLifecycle.h"
 #include "environ/EmbeddedSession.h"
 #include <memory>
 #include <string>
@@ -24,8 +25,7 @@ class NativeSession final {
 #ifdef __ANDROID__
     bool android_owner_ = false;
 #endif
-    std::atomic<bool> exited_{false};
-    int exit_code_ = 0;
+    SessionExit exit_state_;
     static void changed(void *, tTJSNI_BaseWindow *);
     static void ready(void *, tTJSNI_BaseWindow *, iTVPTexture2D *, unsigned int, unsigned int);
     static void exit(void *, int);

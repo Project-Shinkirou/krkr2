@@ -192,8 +192,7 @@ void NativeSession::ready(void *context, tTJSNI_BaseWindow *window, iTVPTexture2
 }
 void NativeSession::exit(void *context, int code) {
     auto &self = *static_cast<NativeSession *>(context);
-    self.exited_ = true;
-    self.exit_code_ = code;
+    self.exit_state_.request(code);
 }
 bool NativeSession::fullscreen(void *context, iWindowLayer *, bool enabled) {
     auto &self = *static_cast<NativeSession *>(context);
@@ -238,7 +237,7 @@ void NativeSession::boot(const ShinkiKrkrBootOptions &options) {
     TJS::TJSExecutionCancellationContext = this;
     TJS::TJSExecutionCancelled = [](void *context) {
         const auto self = static_cast<NativeSession *>(context);
-        return self->exited_ || self->callbacks_.is_cancelled(self->callbacks_.context) != 0;
+        return self->exit_state_.requested() || self->callbacks_.is_cancelled(self->callbacks_.context) != 0;
     };
     if(!::Application) ::Application = new tTVPApplication();
     cocos2d::FileUtils::getInstance()->setDefaultResourceRootPath(resources);
@@ -279,7 +278,7 @@ void NativeSession::boot(const ShinkiKrkrBootOptions &options) {
     const auto initial_wait = modal_->owner_waiting();
     auto previous = started;
     auto previous_wait = initial_wait;
-    while(!texture_ && !exited_) {
+    while(!texture_ && !exit_state_.requested()) {
         const auto now = std::chrono::steady_clock::now();
         const auto waiting = modal_->owner_waiting();
         if(now - started - (waiting - initial_wait) >= std::chrono::seconds(5))
@@ -287,9 +286,9 @@ void NativeSession::boot(const ShinkiKrkrBootOptions &options) {
         tick(std::chrono::duration<float>(now - previous - (waiting - previous_wait)).count());
         previous = now;
         previous_wait = waiting;
-        if(!texture_ && !exited_) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if(!texture_ && !exit_state_.requested()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    if(exited_ || !texture_) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_EXIT_BEFORE_CANVAS");
+    if(exit_state_.requested() || !texture_) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_EXIT_BEFORE_CANVAS");
     if(TVPGetRenderManager()->IsSoftware()) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_GPU_REQUIRED");
     const auto info = frame_info();
     spdlog::info("SHINKI_EMU_KRKR_NATIVE_READY raster={}x{} stage={}x{} stride={} focused={} renderer={}",
@@ -311,19 +310,15 @@ ShinkiKrkrAdvanceResult NativeSession::advance(std::uint64_t elapsed, const Shin
     check_thread();
     if(closed_ || (count && !events) || count > 4096)
         throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_ADVANCE_ARGUMENT");
-    if(!exited_) {
+    if(!exit_state_.requested()) {
         // An exit requested during this frame ends it by unwinding; the
         // result below then reports the finished game to the owner.
-        absorb_exit_unwind<EAbort, TJS::eTJSSilent>([this] { return exited_.load(); }, [&] {
+        absorb_exit_unwind<EAbort, TJS::eTJSSilent>([this] { return exit_state_.requested(); }, [&] {
             for(std::uint32_t i = 0; i < count; ++i) input_.apply(events[i]);
             tick(static_cast<float>(static_cast<double>(elapsed) / 1000000000.0));
         });
     }
-    ShinkiKrkrAdvanceResult result{};
-    result.state = exited_ ? 2 : 0;
-    result.exit_code = exit_code_;
-    result.frame_changed = changed_ && !exited_;
-    return result;
+    return exit_state_.snapshot(changed_);
 }
 void NativeSession::shutdown() {
     check_thread();
