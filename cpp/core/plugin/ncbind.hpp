@@ -12,6 +12,7 @@
 #include "CharacterSet.h"
 
 #include "ncb_invoke.hpp"
+#include <functional>
 #include <map>
 #include <list>
 
@@ -2128,6 +2129,11 @@ struct ncbAutoRegister {
 	static bool LoadModule(const ttstr &_name);
     static void EndSession();
     static std::vector<const ncbAutoRegister *> _sessionRegistrars;
+
+	/// 名乗っているモジュール名（小文字の "xxx.dll"）を列挙する。
+	/// 内部プラグインは実体ファイルを持たないため，登録済みの名前を
+	/// ストレージ層へ仮想エントリとして見せかけるのに使う。
+	static void EnumModules(const std::function<void(const ttstr &)> &cb);
 protected:
 	virtual void Regist()   const = 0;
 	virtual void Unregist() const = 0;
