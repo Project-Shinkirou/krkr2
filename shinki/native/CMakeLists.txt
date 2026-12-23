@@ -8,7 +8,7 @@ endif()
 if(IOS OR KRKR2_SHINKI_EMU_STATIC)
     target_compile_definitions(shinki_emu_krkr2 PRIVATE SHINKI_EMU_STATIC_CORE=1)
 endif()
-target_include_directories(shinki_emu_krkr2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(shinki_emu_krkr2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp/core/environ")
 target_link_libraries(shinki_emu_krkr2 PRIVATE krkr2plugin krkr2core)
 if(IOS)
     enable_language(OBJCXX)
@@ -42,6 +42,10 @@ set_target_properties(shinki_emu_krkr2_lifecycle_test PROPERTIES
 add_dependencies(shinki_emu_krkr2 shinki_emu_krkr2_lifecycle_test)
 
 if(ENABLE_TESTS AND NOT (IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC))
+    add_executable(shinki_emu_krkr2_input_state_test NativeInput.cpp NativeInputStateTest.cpp)
+    target_include_directories(shinki_emu_krkr2_input_state_test PRIVATE include ../../cpp/core/environ)
+    add_test(NAME krkr_input_state COMMAND shinki_emu_krkr2_input_state_test)
+
     find_package(Threads REQUIRED)
     add_executable(shinki_emu_krkr2_exit_test NativeExitTest.cpp)
     target_include_directories(shinki_emu_krkr2_exit_test PRIVATE

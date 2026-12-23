@@ -1,8 +1,5 @@
-#include "environ/vkdefine.h"
+#include "vkdefine.h"
 #include "NativeInput.h"
-#include "environ/cocos2d/MainScene.h"
-#include "environ/Application.h"
-#include "visual/impl/WindowImpl.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -42,12 +39,12 @@ void NativeInput::key(unsigned int code, bool pressed, bool repeated) {
     if(!code) return;
     if(held_[code] != pressed || repeated) {
         held_[code] = pressed;
-        TVPDispatchWindowKey(code, pressed);
+        target_.key(code, pressed);
     }
 }
 void NativeInput::end_pointer(unsigned int button, bool cancelled) {
     if(!std::exchange(buttons_[button], false)) return;
-    TVPDispatchWindowPointerButton(button, false, x_, y_, cancelled);
+    target_.button(button, false, x_, y_, cancelled);
 }
 void NativeInput::release() {
     for(unsigned int code = 0; code < held_.size(); ++code)
@@ -74,7 +71,7 @@ void NativeInput::apply(const ShinkiKrkrEvent &event) {
     case 2:
         validate_position(event.x); validate_position(event.y);
         x_ = event.x; y_ = event.y;
-        TVPDispatchWindowPointerMove(x_, y_); break;
+        target_.move(x_, y_); break;
     case 3:
         if(event.pointer_button >= buttons_.size() || event.key_state > 2)
             throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_POINTER_BUTTON");
@@ -82,7 +79,7 @@ void NativeInput::apply(const ShinkiKrkrEvent &event) {
             end_pointer(event.pointer_button, false);
         } else {
             buttons_[event.pointer_button] = true;
-            TVPDispatchWindowPointerButton(event.pointer_button, true, x_, y_, false);
+            target_.button(event.pointer_button, true, x_, y_, false);
         }
         break;
     case ShinkiKrkrEvent::PointerCancel:
@@ -103,19 +100,19 @@ void NativeInput::apply(const ShinkiKrkrEvent &event) {
             throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_WHEEL_RANGE");
         const auto integral = static_cast<int>(delta);
         wheel_ = delta - integral;
-        if(integral) TVPDispatchWindowWheel(integral, x_, y_);
+        if(integral) target_.wheel(integral, x_, y_);
         break;
     }
     case 5:
         if(event.text_bytes > 32768 || (event.text_bytes && !event.text_utf8))
             throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_TEXT_BOUND");
-        if(event.text_bytes) TVPMainScene::onTextInput(std::string(
+        if(event.text_bytes) target_.text(std::string(
             reinterpret_cast<const char *>(event.text_utf8), event.text_bytes));
         break;
     case 6:
         if(event.value > 1) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_FOCUS");
-        if(event.value) Application->OnActivate();
-        else { release(); Application->OnDeactivate(); }
+        if(!event.value) release();
+        target_.focus(event.value != 0);
         break;
     case 7:
         if(!event.width || !event.height) throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_WINDOW_SIZE");
@@ -126,7 +123,7 @@ void NativeInput::apply(const ShinkiKrkrEvent &event) {
         if(!event.value) release();
         break;
     case 10:
-        if(auto window = TVPGetCurrentWindowNative()) window->Close();
+        target_.close();
         break;
     default: throw std::runtime_error("SHINKI_EMU_KRKR_NATIVE_EVENT_KIND");
     }

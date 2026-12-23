@@ -147,7 +147,15 @@ static std::string path_text(const std::uint8_t *data, std::uint64_t bytes) {
 }
 NativeSession::NativeSession(const ShinkiKrkrBootOptions &options)
     : callbacks_(options.callbacks),
-      host_{this, "opengl", changed, ready, exit, fullscreen, caption} {}
+      host_{this, "opengl", changed, ready, exit, fullscreen, caption},
+      input_({TVPDispatchWindowKey, TVPDispatchWindowPointerMove,
+              TVPDispatchWindowPointerButton, TVPDispatchWindowWheel,
+              TVPMainScene::onTextInput,
+              [](bool focused) {
+                  if(focused) Application->OnActivate();
+                  else Application->OnDeactivate();
+              },
+              [] { if(auto window = TVPGetCurrentWindowNative()) window->Close(); }}) {}
 NativeSession::~NativeSession() {
     if(!closed_) {
         try { shutdown(); }
