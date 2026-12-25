@@ -503,8 +503,8 @@ bool TVPRemoveFolder(const ttstr &name) {
 // TVPGetAppPath
 //---------------------------------------------------------------------------
 ttstr TVPGetAppPath() {
-    static thread_local ttstr apppath(TVPExtractStoragePath(TVPProjectDir));
-    return apppath;
+    // A reused owner thread must resolve savedata against the current project.
+    return TVPExtractStoragePath(TVPProjectDir);
 }
 //---------------------------------------------------------------------------
 

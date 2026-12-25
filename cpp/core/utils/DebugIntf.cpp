@@ -64,7 +64,10 @@ static void TVPEnsureLogObjects() {
 }
 
 //---------------------------------------------------------------------------
+static void TVPResetFileLog();
+
 static void TVPDestroyLogObjects() {
+    TVPResetFileLog();
     if(TVPLogDeque)
         delete TVPLogDeque, TVPLogDeque = nullptr;
     if(TVPImportantLogs)
@@ -207,26 +210,24 @@ static void TVPRemoveLoggingHandler(tTJSVariantClosure clo) {
 //---------------------------------------------------------------------------
 class tTVPLogStreamHolder {
     FILE *Stream;
-    bool Alive;
     bool OpenFailed;
 
 public:
     tTVPLogStreamHolder() {
         Stream = nullptr;
-        Alive = true;
         OpenFailed = false;
     }
 
     ~tTVPLogStreamHolder() {
         if(Stream)
             fclose(Stream);
-        Alive = false;
     }
 
 private:
     void Open(const tjs_nchar *mode);
 
 public:
+    bool IsOpen() const { return Stream != nullptr; }
     void Clear(); // clear log stream
     void Log(const ttstr &text); // log given text
 
@@ -234,11 +235,17 @@ public:
         if(Stream)
             fclose(Stream);
         Stream = nullptr;
-        Alive = false;
         OpenFailed = false;
     } // reopen log stream
 
 } static TVPLogStreamHolder;
+
+static void TVPResetFileLog() {
+    TVPLoggingToFile = false;
+    TVPLogStreamHolder.Reopen();
+    TVPAutoLogToFileOnError = true;
+    TVPAutoClearLogOnError = false;
+}
 
 //---------------------------------------------------------------------------
 void tTVPLogStreamHolder::Open(const tjs_nchar *mode) {
@@ -252,7 +259,7 @@ void tTVPLogStreamHolder::Open(const tjs_nchar *mode) {
             OpenFailed = true;
         } else {
             // no log location specified
-            filename = TVPNativeLogLocation + TJS_W("/krkr.console.log");
+            filename = TVPNativeLogLocation + TJS_W("krkr.console.log");
             TVPEnsureDataPathDirectory();
             std::string _filename = filename.AsStdString();
             Stream = fopen(_filename.c_str(), mode);
@@ -289,6 +296,7 @@ void tTVPLogStreamHolder::Open(const tjs_nchar *mode) {
                 TJS_W(" started on ") + timebuf);
         }
     } catch(...) {
+        Reopen();
         OpenFailed = true;
     }
 }
@@ -296,9 +304,7 @@ void tTVPLogStreamHolder::Open(const tjs_nchar *mode) {
 //---------------------------------------------------------------------------
 void tTVPLogStreamHolder::Clear() {
     // clear log text
-    if(Stream)
-        fclose(Stream);
-
+    Reopen();
     Open(TJS_N("wb"));
 }
 
@@ -312,7 +318,7 @@ void tTVPLogStreamHolder::Log(const ttstr &text) {
             size_t len = text.GetLen() * sizeof(tjs_char);
             if(len != fwrite(text.c_str(), 1, len, Stream)) {
                 // cannot write
-                fclose(Stream);
+                Reopen();
                 OpenFailed = true;
                 return;
             }
@@ -326,12 +332,7 @@ void tTVPLogStreamHolder::Log(const ttstr &text) {
             fflush(Stream);
         }
     } catch(...) {
-        try {
-            if(Stream)
-                fclose(Stream);
-        } catch(...) {
-        }
-
+        Reopen();
         OpenFailed = true;
     }
 }
@@ -519,6 +520,7 @@ void TVPOnError() {
 // TVPSetLogLocation
 //---------------------------------------------------------------------------
 void TVPSetLogLocation(const ttstr &loc) {
+    const auto previous = TVPNativeLogLocation;
     TVPLogLocation = TVPNormalizeStorageName(loc);
 
     ttstr native = TVPGetLocallyAccessibleName(TVPLogLocation);
@@ -532,11 +534,14 @@ void TVPSetLogLocation(const ttstr &loc) {
             TVPNativeLogLocation += TJS_W("/");
     }
 
-    TVPLogStreamHolder.Reopen();
+    const bool resume = TVPLoggingToFile && TVPLogStreamHolder.IsOpen() && !previous.IsEmpty() &&
+        previous == TVPNativeLogLocation;
+    if(!resume)
+        TVPLogStreamHolder.Reopen();
 
     // check force logging option
     tTJSVariant val;
-    if(TVPGetCommandLine(TJS_W("-forcelog"), &val)) {
+    if(!resume && TVPGetCommandLine(TJS_W("-forcelog"), &val)) {
         ttstr str(val);
         if(str == TJS_W("yes")) {
             TVPLoggingToFile = false;
