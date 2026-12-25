@@ -10,6 +10,7 @@ target_sources(${PROJECT_NAME} PUBLIC
     scriptsEx.cpp
     win32dialog.cpp
     dirlist.cpp
+    packinone.cpp
     csvParser.cpp
     layerExMovie.cpp
     varfile.cpp
