@@ -22,3 +22,14 @@ add_subdirectory(unit-tests/plugins)
 
 set(TEST_FILES_PATH ${CMAKE_CURRENT_SOURCE_DIR}/test_files)
 configure_file(test_config.h.in test_config.h)
+
+add_executable(packinone_datapack_test
+    unit/plugins/packinone/packinone_datapack_test.cpp
+    ../cpp/plugins/packinone_datapack.cpp)
+target_include_directories(packinone_datapack_test PRIVATE ../cpp/plugins)
+find_package(lz4 CONFIG REQUIRED)
+find_package(xxHash CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
+target_link_libraries(packinone_datapack_test PRIVATE Catch2::Catch2WithMain
+    lz4::lz4 xxHash::xxhash ZLIB::ZLIB)
+catch_discover_tests(packinone_datapack_test)

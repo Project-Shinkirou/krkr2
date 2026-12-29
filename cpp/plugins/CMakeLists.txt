@@ -11,6 +11,7 @@ target_sources(${PROJECT_NAME} PUBLIC
     win32dialog.cpp
     dirlist.cpp
     packinone.cpp
+    tjsDataPack.cpp
     csvParser.cpp
     layerExMovie.cpp
     varfile.cpp
@@ -70,6 +71,12 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         fstat
 #        json steam DrawDeviceForSteam
 )
+
+target_sources(${PROJECT_NAME} PRIVATE packinone_datapack.cpp)
+find_package(lz4 CONFIG REQUIRED)
+find_package(xxHash CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
+target_link_libraries(${PROJECT_NAME} PRIVATE lz4::lz4 xxHash::xxhash ZLIB::ZLIB)
 
 find_package(fmt CONFIG REQUIRED)
 target_link_libraries(${PROJECT_NAME} PRIVATE fmt::fmt)
