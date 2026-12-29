@@ -1,6 +1,8 @@
 // PlayerResource.cpp — Resource management: unload, findMotion, layerId
 // Split from Player.cpp for maintainability.
 //
+#include <algorithm>
+#include <set>
 #include "PlayerInternal.h"
 #include "SourceCache.h"
 
@@ -15,32 +17,57 @@ namespace motion {
             return;
         }
 
-        for(auto it = _runtime->motionsByKey.begin();
-            it != _runtime->motionsByKey.end();) {
-            if(it->first == key || it->second->path == key) {
-                if(_runtime->activeMotion == it->second) {
-                    _runtime->activeMotion.reset();
-                    _runtime->timelines.clear();
-                    _runtime->playingTimelineLabels.clear();
+        auto &motions = _runtime->motionsByKey;
+        auto target = motions.find(key);
+        if(target == motions.end()) {
+            target = std::find_if(
+                motions.begin(), motions.end(),
+                [&](const auto &entry) { return entry.second->path == key; });
+        }
+        const auto active = _runtime->activeMotion;
+        auto removed = target != motions.end()
+            ? target->second
+            : (active && active->path == key ? active : nullptr);
+        // Modules attached directly by EmotePlayer need not have a cache key.
+        if(!removed && active) {
+            for(const auto &entry : active->attachedSnapshots) {
+                if(entry && entry->path == key) {
+                    removed = entry;
+                    break;
                 }
-                it = _runtime->motionsByKey.erase(it);
-            } else {
-                ++it;
             }
         }
-
+        if(removed) {
+            for(auto it = motions.begin(); it != motions.end();) {
+                if(it->second == removed)
+                    it = motions.erase(it);
+                else
+                    ++it;
+            }
+            if(active == removed) {
+                // Keep script variables on named unload. Release node layer IDs
+                // and clear the active clip before the snapshot goes away.
+                activateMotion(*_runtime, nullptr, &_resourceManagerNative);
+                _runtime->playingTimelineLabels.clear();
+                _project.Clear();
+            } else if(active) {
+                auto &attached = active->attachedSnapshots;
+                attached.erase(std::remove(attached.begin(), attached.end(), removed),
+                               attached.end());
+            }
+        }
         if(_runtime->sourceCacheNative) {
             _runtime->sourceCacheNative->eraseSource(name);
         }
     }
 
     void Player::unloadAll() {
+        activateMotion(*_runtime, nullptr, &_resourceManagerNative);
+        _project.Clear();
         _runtime->motionsByKey.clear();
         if(_runtime->sourceCacheNative) {
             _runtime->sourceCacheNative->clearCache();
         }
-        _runtime->activeMotion.reset();
-        _runtime->timelines.clear();
         _runtime->playingTimelineLabels.clear();
         _runtime->layerIdsByName.clear();
         _runtime->layerNamesById.clear();
