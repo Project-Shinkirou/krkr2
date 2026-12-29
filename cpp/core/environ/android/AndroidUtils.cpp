@@ -1,5 +1,8 @@
 #include "AndroidUtils.h"
 #include <unzip.h>
+#include <cerrno>
+#include <cstdlib>
+#include <unistd.h>
 #include "zlib.h"
 #include <map>
 #include <string>
@@ -866,38 +869,27 @@ static bool TVPWriteDataToFileJava(const std::string &filename,
 bool TVPWriteDataToFile(const ttstr &filepath, const void *data,
                         unsigned int size) {
     std::string filename = filepath.AsStdString();
-    cocos2d::FileUtils *fileutil = cocos2d::FileUtils::getInstance();
-    while(fileutil->isFileExist(filename)) {
-        // for number filename suffix issue
-        time_t t = time(nullptr);
-        std::vector<char> buffer;
-        buffer.resize(filename.size() + 32);
-        sprintf(&buffer.front(), "%s.%d.bak", filename.c_str(), (int)t);
-        std::string tempname = &buffer.front();
-        if(rename(filename.c_str(), tempname.c_str()) == 0) {
-            // file api is OK
-            FILE *fp = fopen(filename.c_str(), "wb");
-            if(fp) {
-                bool ret = fwrite(data, 1, size, fp) == size;
-                fclose(fp);
-                remove(tempname.c_str());
-                return ret;
-            }
-        }
-        bool ret = TVPWriteDataToFileJava(filename, data, size);
-        if(fileutil->isFileExist(tempname.c_str())) {
-            TVPDeleteFile(tempname);
-        }
-        return ret;
+    // Keep the last complete save visible until the replacement closes.
+    // Use the Java storage bridge only when native directory access is denied.
+    std::string pending = filename + ".tmp.XXXXXX";
+    const int fd = mkstemp(pending.data());
+    if(fd < 0) {
+        if(errno == EACCES || errno == EPERM || errno == EROFS)
+            return TVPWriteDataToFileJava(filename, data, size);
+        return false;
     }
-    FILE *fp = fopen(filename.c_str(), "wb");
-    if(fp) {
-        // file api is OK
-        int writed = fwrite(data, 1, size, fp);
-        fclose(fp);
-        return writed == size;
+    FILE *fp = fdopen(fd, "wb");
+    if(!fp) {
+        close(fd);
+        remove(pending.c_str());
+        return false;
     }
-    return TVPWriteDataToFileJava(filename, data, size);
+    const bool wrote = !size || fwrite(data, 1, size, fp) == size;
+    const bool closed = fclose(fp) == 0;
+    if(wrote && closed && rename(pending.c_str(), filename.c_str()) == 0)
+        return true;
+    remove(pending.c_str());
+    return false;
 }
 
 std::string TVPGetCurrentLanguage() {
