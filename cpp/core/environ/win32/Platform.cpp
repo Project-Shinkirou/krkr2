@@ -262,8 +262,7 @@ bool TVPWriteDataToFile(const ttstr &filepath, const void *data,
     FILE *handle = _wfopen(filepath.toWString().c_str(), L"wb");
     if(handle) {
         bool ret = fwrite(data, 1, len, handle) == len;
-        fclose(handle);
-        return ret;
+        return fclose(handle) == 0 && ret;
     }
     return false;
 }

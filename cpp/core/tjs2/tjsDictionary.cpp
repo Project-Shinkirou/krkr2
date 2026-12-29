@@ -149,19 +149,13 @@ namespace TJS {
                 mode = *param[1];
 
             if(TJS_strchr(mode.c_str(), TJS_W('b')) != nullptr) {
-                tTJSBinaryStream *stream =
-                    TJSCreateBinaryStreamForWrite(name, mode);
-                try {
-                    stream->Write(tTJSBinarySerializer::HEADER,
-                                  tTJSBinarySerializer::HEADER_LENGTH);
-                    std::vector<iTJSDispatch2 *> stack;
-                    stack.push_back(objthis);
-                    ni->SaveStructuredBinary(stack, *stream);
-                } catch(...) {
-                    delete stream;
-                    throw;
-                }
-                delete stream;
+                tTJSBinaryWriteStreamPtr stream(
+                    TJSCreateBinaryStreamForWrite(name, mode));
+                stream->WriteBuffer(tTJSBinarySerializer::HEADER,
+                                    tTJSBinarySerializer::HEADER_LENGTH);
+                std::vector<iTJSDispatch2 *> stack{objthis};
+                ni->SaveStructuredBinary(stack, *stream);
+                stream->Finalize();
             } else {
                 iTJSTextWriteStream *stream =
                     TJSCreateTextStreamForWrite(name, mode);
@@ -170,7 +164,7 @@ namespace TJS {
                     stack.push_back(objthis);
                     ni->SaveStructuredData(stack, *stream, TJS_W(""));
                 } catch(...) {
-                    stream->Destruct();
+                    delete stream;
                     throw;
                 }
                 stream->Destruct();

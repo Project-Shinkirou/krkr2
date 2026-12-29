@@ -12,6 +12,7 @@
 #ifndef tjsH
 #define tjsH
 
+#include <memory>
 #include <vector>
 #include "tjsConfig.h"
 #include "tjsVariant.h"
@@ -284,6 +285,11 @@ namespace TJS {
 
         virtual ~tTJSBinaryStream() = default;
 
+        // Explicitly finish output before reporting success. Non-buffered
+        // streams can use the default implementation.
+        virtual void Finalize() {}
+        virtual void Discard() noexcept {}
+
         tjs_uint64 GetPosition();
 
         void SetPosition(tjs_uint64 pos);
@@ -301,5 +307,17 @@ namespace TJS {
 
     //---------------------------------------------------------------------------
 
+    // Writers must call Finalize() on success; on exceptions, release without
+    // committing an incomplete buffered file.
+    struct tTJSBinaryWriteStreamDeleter {
+        void operator()(tTJSBinaryStream *stream) const noexcept {
+            if(stream) {
+                stream->Discard();
+                delete stream;
+            }
+        }
+    };
+    using tTJSBinaryWriteStreamPtr =
+        std::unique_ptr<tTJSBinaryStream, tTJSBinaryWriteStreamDeleter>;
 } // namespace TJS
 #endif

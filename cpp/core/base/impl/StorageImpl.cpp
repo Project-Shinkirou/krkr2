@@ -11,6 +11,9 @@
 #include "tjsCommHead.h"
 
 // must before with Platform.h because marco will replece `st_atime` symbol!
+#include <exception>
+#include <memory>
+#include <utility>
 #include <fcntl.h>
 #include <filesystem>
 #include <sys/stat.h>
@@ -711,21 +714,43 @@ tTVPLocalFileStream::tTVPLocalFileStream(const ttstr &origname,
 bool TVPWriteDataToFile(const ttstr &filepath, const void *data,
                         unsigned int len);
 
+void tTVPLocalFileStream::Finalize() {
+    // Consume the buffer before attempting I/O. Failure must not retry during
+    // destruction, and the object must always be released with delete.
+    std::unique_ptr<tTVPMemoryStream> pending(
+        std::exchange(MemBuffer, nullptr));
+    if(pending &&
+       !TVPWriteDataToFile(FileName, pending->GetInternalBuffer(),
+                           pending->GetSize())) {
+        TVPThrowExceptionMessage(TJS_W("File Writing Error: %1"), FileName);
+    }
+    if(Handle >= 0 && close(std::exchange(Handle, -1)) != 0) {
+        TVPThrowExceptionMessage(TJS_W("File Writing Error: %1"), FileName);
+    }
+}
+
+void tTVPLocalFileStream::Discard() noexcept {
+    delete std::exchange(MemBuffer, nullptr);
+    if(Handle >= 0)
+        close(std::exchange(Handle, -1));
+}
+
 tTVPLocalFileStream::~tTVPLocalFileStream() {
-    if(MemBuffer) {
-        if(!TVPWriteDataToFile(FileName, MemBuffer->GetInternalBuffer(),
-                               MemBuffer->GetSize())) {
-            delete MemBuffer;
-            ttstr filename(FileName);
-            FileName.~tTJSString();
-            free(this);
-            TVPThrowExceptionMessage(TJS_W("File Writing Error: %1"), filename);
+    // Retain best-effort close for legacy raw stream callers. New write
+    // operations explicitly finalize so I/O errors reach their callers.
+    if(MemBuffer && std::uncaught_exceptions() == 0) {
+        try {
+            Finalize();
+        } catch(...) {
+            try {
+                spdlog::error("File writing failed during implicit close: {}",
+                              FileName.AsStdString());
+            } catch(...) {
+                // Logging must never make destruction throw.
+            }
         }
-        delete MemBuffer;
     }
-    if(Handle >= 0) {
-        close(Handle);
-    }
+    Discard();
 
     // push current tick as an environment noise
     // (timing information from file accesses may be good noises)

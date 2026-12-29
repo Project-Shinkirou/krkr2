@@ -879,7 +879,7 @@ void TVPCreateMessageMapFile(const ttstr &filename) {
     try {
         stream->Write(script);
     } catch(...) {
-        stream->Destruct();
+        delete stream;
         throw;
     }
 
