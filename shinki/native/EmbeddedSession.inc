@@ -90,9 +90,14 @@ struct NativeSession::State {
     explicit State(const ShinkiKrkrBootOptions &o) :
         services(std::string(reinterpret_cast<const char *>(o.writable_root_utf8),
                              o.writable_root_bytes)),
-        settings([] {
+        settings([&o] {
             auto config = std::make_shared<::krkr::settings::Settings>();
             config->run.headless = config->run.virtualClock = true;
+            const std::string root(reinterpret_cast<const char *>(o.resource_root_utf8),
+                                   o.resource_root_bytes);
+            const auto font = std::filesystem::u8path(root) / "NotoSansCJK-Regular.ttc";
+            if(std::filesystem::is_regular_file(font))
+                config->font.defaultFont = font.generic_u8string();
             return config;
         }()), focused(o.window.focused), visible(o.window.visible) {}
 };

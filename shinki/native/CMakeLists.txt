@@ -29,6 +29,9 @@ endif()
 add_custom_target(shinki_emu_krkr2_resources
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:shinki_emu_krkr2>/Resources"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/../resources/NotoSansCJK-Regular.ttc"
+        "$<TARGET_FILE_DIR:shinki_emu_krkr2>/Resources/NotoSansCJK-Regular.ttc"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:shinki_emu_krkr2>/Resources/KRKR2-LICENSE"
     VERBATIM)
 add_dependencies(shinki_emu_krkr2 shinki_emu_krkr2_resources)

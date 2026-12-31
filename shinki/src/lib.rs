@@ -1,4 +1,4 @@
-//! The original KrKr2 VM, Cocos renderer and audio scheduler live in the
+//! The original KrKr2 VM, SDL3 GPU renderer and audio scheduler live in the
 //! linked native module. Static Android builds isolate its private symbol closure.
 use shinki_emu_abi::{CoreApi, Query, Status};
 
