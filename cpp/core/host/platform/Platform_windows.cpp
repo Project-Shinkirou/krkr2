@@ -92,6 +92,13 @@ bool TVPCheckStartupArg() { return false; }
 
 int TVPShowSimpleMessageBox(const ttstr &text, const ttstr &caption,
                             const std::vector<ttstr> &vecButtons) {
+#if KRKR2_EMBEDDED_HOST
+    extern bool TVPEmbeddedMessage(const ttstr &, const ttstr &,
+                                   const std::vector<ttstr> &, int &);
+    int embeddedResult;
+    if(TVPEmbeddedMessage(text, caption, vecButtons, embeddedResult))
+        return embeddedResult;
+#endif
     // stdout/stderr 被重定向时没有交互读者（自动化、smoke 脚本、CI）；
     // SDL 模态框会让进程永久挂起。改为落日志并直接返回默认按钮。
     {

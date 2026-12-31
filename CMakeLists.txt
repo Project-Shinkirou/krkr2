@@ -290,7 +290,7 @@ add_subdirectory(${KRKR2PLUGIN_PATH})
 
 option(KRKR2_SHINKI_EMU "Build the embedded CoreKit adapter" OFF)
 if(KRKR2_SHINKI_EMU)
-    add_subdirectory(shinki/native)
+    add_subdirectory(shinki/native shinki)
 endif()
 
 if(KRKR2_BUILD_APP)

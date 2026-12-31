@@ -15,9 +15,7 @@ PLUGIN = "krkr2"
 REPO = f"https://github.com/Project-Shinkirou/{PLUGIN}"
 ACTIVITY = "org.shinkirou.krk2.AndroidActivityAdapter"
 LICENSES = {
-    "licenses/LICENSE_cocos2d-x.txt": "1596874c92682574236e3a5b1b3001e269ce53b0ebae7a46148514749eecd3c6",
-    "licenses/LICENSE_cocosdenshion.txt": "729506543f408f5176db96e2a2dceebeb0f3d2b4be6a58e643b40f197aec9c88",
-    "licenses/LICENSE_com.android.vending.expansion.zipfile.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "licenses/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
 }
 
 
@@ -58,8 +56,9 @@ def file_records(staged):
                          if actual_licenses.get(name) != LICENSES.get(name))
         raise ValueError(f"missing, unexpected, or incorrect Android host licenses: {', '.join(invalid)}")
     for name in (f"java/{ACTIVITY.replace('.', '/')}.java",
-                 "java/com/krkr2xx/gameservice/IGameTuningService.aidl",
-                 "libs/com.android.vending.expansion.zipfile.jar"):
+                 "java/org/shinkirou/krk2/KrkrHost.java",
+                 "java/org/krkrsd/app/SDLActivity.java",
+                 "java/org/krkrsd/app/SDL.java"):
         if name not in paths:
             raise ValueError(f"missing Android host input: {name}")
     return [{"path": path, "sha256": paths[path]} for path in sorted(paths)]

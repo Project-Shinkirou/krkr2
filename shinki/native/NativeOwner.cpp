@@ -7,6 +7,7 @@
 #include <unistd.h>
 #endif
 #include "NativeText.h"
+#include "launch/LaunchTarget.h"
 #include "shinki_emu.h"
 #ifdef SHINKI_SHARED_CPU_POOL
 #include <shinki_cpu_pool.hpp>
@@ -274,7 +275,10 @@ struct Session {
         ShinkiKrkrBootOptions options{reinterpret_cast<const uint8_t *>(game.data()), game.size(),
             reinterpret_cast<const uint8_t *>(resources.data()), resources.size(),
             reinterpret_cast<const uint8_t *>(writable.data()), writable.size(),
-            {window.drawable_width, window.drawable_height, window.focused, 1}, {this, is_cancelled, modal, fullscreen, caption}};
+            {window.drawable_width, window.drawable_height, window.focused, 1},
+            {this, is_cancelled, host.window.request ? modal : nullptr,
+             host.window.request ? fullscreen : nullptr,
+             host.window.request ? caption : nullptr}};
         std::unique_ptr<shinki::krkr::NativeSession> native;
         ShinkiEmuError e{};
         auto status = boundary(&e, [&] {
@@ -397,7 +401,11 @@ ShinkiEmuStatus probe(ShinkiEmuBytes path, ShinkiEmuProbeResult *out, ShinkiEmuE
         const auto p = std::filesystem::absolute(std::filesystem::u8path(text(path)));
         const auto directory = std::filesystem::is_directory(p) ? p : p.parent_path();
         const bool loose = std::filesystem::is_regular_file(directory / "startup.tjs");
-        require(loose || std::filesystem::is_regular_file(directory / "data.xp3"), "KRKR_NO_MATCH", ShinkiEmuNO_MATCH);
+        try {
+            (void)krkr::launch::ResolveTarget(directory);
+        } catch(const std::invalid_argument &) {
+            require(false, "KRKR_NO_MATCH", ShinkiEmuNO_MATCH);
+        }
         static thread_local std::string identity;
         identity = directory.lexically_normal().u8string();
         *out = {{reinterpret_cast<const uint8_t *>(identity.data()), identity.size()},
@@ -423,7 +431,7 @@ ShinkiEmuStatus open(const ShinkiEmuOpenRequest *r, ShinkiEmuOpenResult *out, Sh
             require(s->audio.bind(*r) == ShinkiEmuOK, "KRKR_AUDIO_SERVICE");
             auto path = std::filesystem::absolute(std::filesystem::u8path(text(r->game_path)));
             if(!std::filesystem::is_directory(path)) path = path.parent_path();
-            s->game = path.u8string();
+            s->game = krkr::launch::ResolveTarget(path).generic_u8string();
 #if defined(SHINKI_EMU_STATIC_CORE) && defined(__ANDROID__)
             {
                 std::lock_guard<std::mutex> lock(static_resources_mutex);

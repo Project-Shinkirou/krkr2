@@ -1,7 +1,8 @@
 #pragma once
 #include "HostModalAbi.h"
 #include "NativeOwner.h"
-#include "environ/EmbeddedModal.h"
+#include <string>
+#include <vector>
 #include <array>
 #include <chrono>
 #include <thread>
@@ -12,7 +13,6 @@ namespace shinki::krkr {
 class HostModal final {
     void *context_;
     ShinkiKrkrModalCallback callback_;
-    TVPEmbeddedModalHost host_;
     const std::thread::id owner_ = std::this_thread::get_id();
     std::chrono::steady_clock::duration waiting_{};
     struct WaitTime {
@@ -73,14 +73,12 @@ class HostModal final {
 public:
     std::chrono::steady_clock::duration owner_waiting() const noexcept { return waiting_; }
     HostModal(void *context, ShinkiKrkrModalCallback callback)
-        : context_(context), callback_(callback), host_{this, request} {
-        if(!context_ || !callback_ || !TVPInstallEmbeddedModalHost(&host_))
-            throw std::runtime_error("SHINKI_EMU_KRKR_HOST_MODAL_INSTALL");
+        : context_(context), callback_(callback) {}
+    int show(const std::string &caption, const std::string &text,
+             const std::vector<std::string> &buttons) {
+        if(!callback_) return 0;
+        if(buttons.empty()) return request(this, caption, text, {"OK"}, nullptr);
+        return request(this, caption, text, buttons, nullptr);
     }
-    HostModal(const HostModal &) = delete;
-    HostModal &operator=(const HostModal &) = delete;
-    HostModal(HostModal &&) = delete;
-    HostModal &operator=(HostModal &&) = delete;
-    ~HostModal() { TVPRemoveEmbeddedModalHost(&host_); }
 };
 }

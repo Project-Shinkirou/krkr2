@@ -9,7 +9,4 @@ bool initialized() noexcept;
 bool set_context(void *vm, void *application);
 std::filesystem::path activate();
 #endif
-void owner_started();
-void drain();
-void owner_stopped();
 }

@@ -11,7 +11,7 @@ if(IOS OR KRKR2_SHINKI_EMU_STATIC)
     target_compile_definitions(shinki_emu_krkr2 PRIVATE SHINKI_EMU_STATIC_CORE=1)
 endif()
 target_include_directories(shinki_emu_krkr2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp/core/common/compat")
-target_link_libraries(shinki_emu_krkr2 PRIVATE krkr2plugin krkr2core)
+target_link_libraries(shinki_emu_krkr2 PRIVATE krkr2plugin krkr2core core_launch)
 if(ANDROID)
     target_sources(shinki_emu_krkr2 PRIVATE AndroidHost.cpp)
 endif()
@@ -50,6 +50,9 @@ if(ENABLE_TESTS AND NOT (IOS OR ANDROID OR KRKR2_SHINKI_EMU_STATIC))
     add_test(NAME krkr_input_state COMMAND shinki_emu_krkr2_input_state_test)
 
     find_package(Threads REQUIRED)
+    add_executable(shinki_emu_krkr2_modal_test NativeModalTest.cpp)
+    target_include_directories(shinki_emu_krkr2_modal_test PRIVATE include)
+    add_test(NAME krkr2_modal COMMAND shinki_emu_krkr2_modal_test)
     add_executable(shinki_emu_krkr2_exit_test NativeExitTest.cpp)
     target_include_directories(shinki_emu_krkr2_exit_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"

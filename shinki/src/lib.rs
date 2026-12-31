@@ -20,7 +20,7 @@ pub fn set_resource_root(path: &str) -> Status {
     unsafe { shinki_emu_krkr2_set_resource_root(path.as_ptr(), path.len()) }
 }
 
-/// Initialize the private Cocos/SDL Java consumers before query registration.
+/// Initialize the private SDL3 Java bindings before query registration.
 ///
 /// # Safety
 /// `vm` must remain valid for the process lifetime. `activity` is a live local

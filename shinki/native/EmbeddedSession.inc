@@ -3,6 +3,7 @@
 #include "NativeSession.h"
 #include "EmbeddedExit.h"
 #include "NativeAudio.h"
+#include "HostModal.h"
 #include "services/LocalHostServices.h"
 #include "InputState.h"
 #include "InputModifiers.h"
@@ -14,6 +15,7 @@ namespace {
 using EmbeddedHost = krkr::headless::Session;
 thread_local EmbeddedHost *embedded = nullptr;
 thread_local ShinkiKrkrCallbacks callbacks{};
+thread_local shinki::krkr::HostModal *hostModal = nullptr;
 tTJSNI_Window *targetWindow() {
     auto *window = embedded ? embedded->Target() : nullptr;
     return window ? window->native : nullptr;
@@ -51,7 +53,7 @@ void postButton(int index, bool down, float x, float y, bool cancel) {
         if(button == mbLeft || button == mbRight || button == mbMiddle) state.release(key);
         if(!cancel && button == mbLeft)
             TVPPostInputEvent(new tTVPOnClickInputEvent(window, x, y));
-        TVPPostInputEvent(new tTVPOnMouseUpInputEvent(window, x, y, button, 0));
+        TVPPostInputEvent(new tTVPOnMouseUpInputEvent(window, x, y, button, 0, cancel));
     }
 }
 void postWheel(int delta, float x, float y) {
@@ -73,6 +75,15 @@ void sinkPcm(void *context, const float *samples, unsigned frames) {
 }
 }
 
+bool TVPEmbeddedMessage(const ttstr &text, const ttstr &caption,
+                        const std::vector<ttstr> &buttons, int &result) {
+    if(!hostModal) return false;
+    std::vector<std::string> labels;
+    for(const auto &button : buttons) labels.push_back(button.AsU8String());
+    result = hostModal->show(caption.AsU8String(), text.AsU8String(), labels);
+    return true;
+}
+
 bool TVPRequestEmbeddedExit(int code) {
     if(!shinki::krkr::EmbeddedExit::request(code)) return false;
     if(embedded) embedded->RequestQuit(code);
@@ -83,11 +94,13 @@ namespace shinki::krkr {
 struct NativeSession::State {
     EmbeddedExit exit;
     EmbeddedHost host;
+    HostModal modal;
     ::krkr::host::LocalServices services;
     ::krkr::settings::ScopedSettings settings;
     bool focused, visible;
     std::uint64_t fraction = 0;
     explicit State(const ShinkiKrkrBootOptions &o) :
+        modal(o.callbacks.context, o.callbacks.modal),
         services(std::string(reinterpret_cast<const char *>(o.writable_root_utf8),
                              o.writable_root_bytes)),
         settings([&o] {
@@ -107,6 +120,10 @@ NativeSession::NativeSession(const ShinkiKrkrBootOptions &) :
 NativeSession::~NativeSession() {
     try { shutdown(); } catch(...) {}
 }
+std::uint64_t NativeSession::modal_wait_ns() const {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        state_->modal.owner_waiting()).count();
+}
 void NativeSession::check_thread() const {
     if(thread_ != std::this_thread::get_id()) throw std::logic_error("KRKR_THREAD");
 }
@@ -116,9 +133,11 @@ void NativeSession::boot(const ShinkiKrkrBootOptions &o, NativeAudio &audio) {
     state_ = std::make_unique<State>(o);
     auto &host = state_->host;
     TVPMainThreadID = std::this_thread::get_id();
+    TVPInitLogging();
     TVPSetModalDialogsSuppressed(true);
     ::krkr::headless::session = embedded = &host;
     callbacks = o.callbacks;
+    hostModal = &state_->modal;
     ::krkr::headless::onCaption = [](const std::string &text) {
         if(callbacks.caption) callbacks.caption(callbacks.context, text);
     };
@@ -197,6 +216,7 @@ void NativeSession::shutdown() {
     TVPSetVirtualPcmSink(nullptr, nullptr);
     ::krkr::headless::onCaption = nullptr;
     callbacks = {};
+    hostModal = nullptr;
     try {
         input_.release();
         if(cleanup->focused && cleanup->visible) TVPOnHostBackground();

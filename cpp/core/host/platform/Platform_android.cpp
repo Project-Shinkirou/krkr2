@@ -107,6 +107,13 @@ tjs_int TVPGetSelfUsedMemory() {
 
 int TVPShowSimpleMessageBox(const ttstr &text, const ttstr &caption,
                             const std::vector<ttstr> &buttons) {
+#if KRKR2_EMBEDDED_HOST
+    extern bool TVPEmbeddedMessage(const ttstr &, const ttstr &,
+                                   const std::vector<ttstr> &, int &);
+    int embeddedResult;
+    if(TVPEmbeddedMessage(text, caption, buttons, embeddedResult))
+        return embeddedResult;
+#endif
     return krkr::sdl::ShowMessage(text.AsU8String(), caption.AsU8String(),
                                   dialogButtons(buttons));
 }

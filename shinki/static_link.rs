@@ -274,12 +274,8 @@ pub fn link(native: &Path, adapter: &Path, tools: &Tools, static_build: bool) ->
     // Equal-width replacements preserve ELF section offsets and relocations.
     let mut bytes = io_at("reading native closure for JNI isolation", &object, fs::read(&object))?;
     for (before, after) in [
-        (b"com/enhance".as_slice(), b"com/krkr2xx".as_slice()),
-        (b"com.enhance".as_slice(), b"com.krkr2xx".as_slice()),
-        (b"org/tvp/kirikiri2".as_slice(), b"org/tvp/krkr2core".as_slice()),
-        (b"org.tvp.kirikiri2".as_slice(), b"org.tvp.krkr2core".as_slice()),
-        (b"org/cocos2dx".as_slice(), b"org/kr2rc2dx".as_slice()),
-        (b"org.cocos2dx".as_slice(), b"org.kr2rc2dx".as_slice()),
+        (b"org/libsdl/app".as_slice(), b"org/krkrsd/app".as_slice()),
+        (b"org.libsdl.app".as_slice(), b"org.krkrsd.app".as_slice()),
     ] {
         assert_eq!(before.len(), after.len());
         let mut offset = 0;

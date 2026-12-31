@@ -150,6 +150,13 @@ std::string TVPGetCurrentLanguage() {
 
 int TVPShowSimpleMessageBox(const ttstr &text, const ttstr &caption,
                             const std::vector<ttstr> &vecButtons) {
+#if KRKR2_EMBEDDED_HOST
+    extern bool TVPEmbeddedMessage(const ttstr &, const ttstr &,
+                                   const std::vector<ttstr> &, int &);
+    int embeddedResult;
+    if(TVPEmbeddedMessage(text, caption, vecButtons, embeddedResult))
+        return embeddedResult;
+#endif
     // 无头宿主没有人能关掉模态框：落日志并直接返回默认按钮。窗口宿主即使
     // stdout/stderr 被重定向（smoke 脚本、CI）也要照常弹窗。
     if(TVPModalDialogsSuppressed()) {
