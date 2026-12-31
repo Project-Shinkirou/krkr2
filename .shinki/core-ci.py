@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RUST = "1.99.1"
+RUST = "stable"
 NDK = "30.0.16248370"
 PLUGIN = "krkr2"
 TARGETS = {

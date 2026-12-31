@@ -10,5 +10,5 @@ publish = false
 crate-type = ["cdylib"]
 
 [target.'cfg(target_os = "ios")'.dependencies]
-shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922" }
+shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "0799e98441e2d7ae71405dd9f212df2a72a4225e" }
 shinki-emu-krkr2 = { path = ".." }

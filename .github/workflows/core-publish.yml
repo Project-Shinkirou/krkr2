@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CORE_ATTRIBUTION: .shinki/release-attribution.json
-      CORE_TARGETS: '["aarch64-linux-android","x86_64-linux-android"]'
     outputs:
       attribution: ${{ steps.release.outputs.attribution }}
       targets: ${{ steps.release.outputs.targets }}
@@ -30,6 +29,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(jq -er '.version | strings | select(length > 0)' .shinki/release-base.json)
+            sequence=$(jq -er '.release_sequence | select(type == "number" and floor == . and . > 0)' .shinki/release-attribution.json)
+            [[ "$GITHUB_REF_NAME" == "$version-shinki-$sequence" ]]
+          fi
+          CORE_TARGETS=$(python3 -B - <<'PY'
+          import json, runpy
+          inventory = runpy.run_path(".shinki/core-ci.py")["TARGETS"]
+          targets = [t for t, mode in inventory.items()
+                     if mode != "signed-input" and not t.endswith(("-ios", "-ios-sim", "-ohos"))
+                     and not t.startswith("wasm32-")]
+          if not targets:
+              raise SystemExit("No standalone targets")
+          print(json.dumps(targets))
+          PY
           if ! git merge-base --is-ancestor HEAD refs/remotes/origin/shinki; then
             echo '::error::The tagged commit must be on the canonical shinki branch'
             exit 1
@@ -48,9 +62,9 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.preflight.outputs.targets) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@0799e98441e2d7ae71405dd9f212df2a72a4225e
     with:
-      corekit-rev: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+      corekit-rev: 0799e98441e2d7ae71405dd9f212df2a72a4225e
       runner: ubuntu-24.04
       target: ${{ matrix.target }}
       mode: standalone
@@ -64,9 +78,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@0799e98441e2d7ae71405dd9f212df2a72a4225e
     with:
-      corekit-rev: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+      corekit-rev: 0799e98441e2d7ae71405dd9f212df2a72a4225e
       plugin-id: krkr2
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: ${{ needs.preflight.outputs.attribution }}
