@@ -300,7 +300,12 @@ tTVPApplication::~tTVPApplication() {
     // のデストラクタ内でリストから削除されるはず
     // 	}
     // 	windows_list_.clear();
+    StopImageLoader();
+}
+
+void tTVPApplication::StopImageLoader() {
     delete image_load_thread_;
+    image_load_thread_ = nullptr;
 }
 
 bool tTVPApplication::StartApplication(ttstr path) {

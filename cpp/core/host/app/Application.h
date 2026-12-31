@@ -92,6 +92,7 @@ private:
 public:
     tTVPApplication();
     ~tTVPApplication();
+    void StopImageLoader();
     bool StartApplication(ttstr path);
     void Run();
 

@@ -2242,8 +2242,6 @@ namespace krkr::sdl::gpu {
                     return base;
                 if(!deviceTried) {
                     deviceTried = true;
-                    if(!SDL_WasInit(SDL_INIT_VIDEO))
-                        SDL_InitSubSystem(SDL_INIT_VIDEO);
                     // 与窗口呈现共用同一台设备：宿主会拿这台设备的命令缓冲
                     // 采样这里创建的纹理，跨设备采样是 SDL 未定义行为。
                     gpu = krkr::sdl::gpu::AcquireSharedDevice();

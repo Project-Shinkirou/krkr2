@@ -221,6 +221,7 @@ void NativeSession::shutdown() {
     try {
         input_.release();
         if(cleanup->focused && cleanup->visible) TVPOnHostBackground();
+        Application->StopImageLoader();
         TVPSystemUninit();
     } catch(...) {
         ::krkr::headless::session = embedded = nullptr;
