@@ -80,6 +80,12 @@ int main() {
     request.service_count = 1;
     assert(audio.bind(request) == ShinkiEmuOK && audio.enabled());
     service = {};
+    float block[960 * 2]{};
+    mix(block, 960);
+    assert(audio.submit(block, 0) == ShinkiEmuOK && sink.frames == 0);
+    assert(audio.submit(block, 960) == ShinkiEmuOK && sink.frames == 960);
+    assert(audio.flush() == ShinkiEmuOK && sink.flushes == 1);
+    sink.frames = sink.flushes = 0;
     for(int i = 0; i < 60; ++i)
         assert(audio.advance(16666666 + (i % 3 != 0), mix) == ShinkiEmuOK);
     assert(sink.frames == 48000);

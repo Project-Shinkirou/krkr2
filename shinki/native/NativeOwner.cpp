@@ -35,8 +35,7 @@
 #include <thread>
 #include <vector>
 
-extern void TVPInstallHostAudioRenderer();
-extern void TVPMixHostAudio(float *, int);
+
 
 namespace {
 #if defined(SHINKI_EMU_STATIC_CORE) && defined(__ANDROID__)
@@ -86,8 +85,7 @@ std::string text(ShinkiEmuBytes value, size_t maximum = 4096) {
     return {reinterpret_cast<const char *>(value.data), value.len};
 }
 ShinkiEmuSurfaceInfo surface(ShinkiKrkrFrameInfo f) {
-    // TVPWindowLayer::UpdateDrawBuffer presents this same final texture with
-    // BlendFunc::DISABLE. Preserve that RGB presentation, not layer compositing.
+    // The upstream headless window materializes a top-down RGBA frame.
     return {ShinkiEmuSURFACE_CPU, ShinkiEmuPIXEL_RGBA8, ShinkiEmuCOLOR_SRGB,
         ShinkiEmuALPHA_IGNORED, ShinkiEmuROWS_TOP_DOWN,
         {f.logical_width, f.logical_height}, {f.width, f.height}, f.stride};
@@ -283,8 +281,7 @@ struct Session {
             begin_native_operation();
             require(!stopping(), "KRKR_CANCELLED", ShinkiEmuCANCELLED);
             native = std::make_unique<shinki::krkr::NativeSession>(options);
-            if(audio.enabled()) TVPInstallHostAudioRenderer();
-            native->boot(options);
+            native->boot(options, audio);
             require(!stopping(), "KRKR_CANCELLED", ShinkiEmuCANCELLED);
             publish(*native);
             {
@@ -317,8 +314,6 @@ struct Session {
                 // cause for the current native operation, not subsequent ticks.
                 begin_native_operation();
                 const auto elapsed_ns = static_cast<uint64_t>(std::max<int64_t>(0, active_elapsed));
-                const auto audio_status = audio.advance(elapsed_ns, TVPMixHostAudio);
-                require(audio_status == ShinkiEmuOK, "KRKR_AUDIO_WRITE", audio_status);
                 const auto result = native->advance(elapsed_ns, events.data(), static_cast<uint32_t>(events.size()));
                 pending.clear();
                 if(lifecycle.observe(result)) {

@@ -537,6 +537,7 @@ void tTVPApplication::Run() {
         if(TVPTerminated) {
             TVPSystemUninit();
             TVPExitApplication(TVPTerminateCode);
+            return; // An embedded host consumes the exit instead of exiting the process.
         }
         //	TVPBreathe();
         if(image_load_thread_)

@@ -68,6 +68,9 @@ namespace krkr::headless {
         struct Session;
 
         Session *session = nullptr;
+#if KRKR2_EMBEDDED_HOST
+        thread_local void (*onCaption)(const std::string &) = nullptr;
+#endif
 
         class HeadlessWindow final : public iWindowLayer {
         public:
@@ -155,6 +158,9 @@ namespace krkr::headless {
             const char *GetCaption() override { return caption.c_str(); }
             void SetCaption(const std::string &value) override {
                 caption = value;
+#if KRKR2_EMBEDDED_HOST
+                if(onCaption) onCaption(value);
+#endif
             }
 
             void SetWidth(tjs_int value) override { SetSize(value, height); }
@@ -347,7 +353,7 @@ namespace krkr::headless {
                 ~FrameStats() { frame_stats::current = previous; }
             };
 
-            void PumpFrame() {
+            void PumpFrame(unsigned stepMs = kFrameStepMs) {
                 if(ending)
                     return;
                 FrameStats diagnostics;
@@ -358,9 +364,9 @@ namespace krkr::headless {
                 // The engine only ever observes the virtual clock, so a frame
                 // is exactly one step of game time no matter how long the host
                 // took to run it. Timers and audio follow the same step.
-                krkr::virtualclock::Advance(kFrameStepMs);
+                krkr::virtualclock::Advance(stepMs);
                 TVPAdvanceVirtualTimers();
-                TVPAdvanceNullAudio(kFrameStepMs);
+                TVPAdvanceNullAudio(stepMs);
                 frame_stats::Measure(&frame_stats::Counters::update,
                                      TVPUpdateEngineFrame);
                 ++frameCount;
@@ -613,3 +619,7 @@ namespace krkr::headless {
         return result;
     }
 } // namespace krkr::headless
+
+#if KRKR2_EMBEDDED_HOST
+#include "EmbeddedSession.inc"
+#endif

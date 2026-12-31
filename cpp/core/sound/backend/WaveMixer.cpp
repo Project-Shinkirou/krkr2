@@ -731,12 +731,29 @@ void tTVPSoundBufferAL::checkerr(const char *funcname) {
 // A renderer with no device: buffers are pulled in whole frames on request and
 // thrown away. Playback position therefore follows the host's clock, which is
 // what makes script-visible sound timing repeatable.
+// Optional engine-thread sink for a clocked, device-free host.
+using TVPVirtualPcmSink = void (*)(void *, const float *, unsigned);
+static TVPVirtualPcmSink virtualPcmSink = nullptr;
+static void *virtualPcmContext = nullptr;
+void TVPSetVirtualPcmSink(TVPVirtualPcmSink sink, void *context) {
+    virtualPcmSink = sink;
+    virtualPcmContext = context;
+}
+
 class tTVPAudioRendererNull : public iTVPAudioRenderer {
     std::vector<uint8_t> scratch;
     bool specLocked = false;
+    std::vector<float> pcm;
 
 public:
     bool Init() override {
+        if(virtualPcmSink) {
+            _spec.freq = 48000;
+            _spec.channels = 2;
+            _spec.format = TVPAudioSampleFormat::F32;
+            _spec.frame_size = _frame_size = 2 * sizeof(float);
+            specLocked = true;
+        }
         SetupMixer();
         return true;
     }
@@ -786,6 +803,12 @@ public:
             static_cast<size_t>(samples) * static_cast<size_t>(_frame_size);
         if(bytes > 1u << 22) // 4 MiB: a single step must not allocate wildly
             return;
+        if(virtualPcmSink) {
+            pcm.assign(samples * 2, 0.0f);
+            FillBuffer(reinterpret_cast<uint8_t *>(pcm.data()), static_cast<int>(bytes));
+            virtualPcmSink(virtualPcmContext, pcm.data(), static_cast<unsigned>(samples));
+            return;
+        }
         scratch.assign(bytes, 0);
         FillBuffer(scratch.data(), static_cast<int>(bytes));
     }
@@ -843,6 +866,15 @@ void TVPAdvanceNullAudio(unsigned int milliseconds) {
         if(TVPUsesVirtualAudioPump())
             TVPPollVirtualWaveBuffers();
         NullRenderer->Advance(milliseconds);
+    } else if(virtualPcmSink) {
+        // Silent games still advance the host playback clock.
+        constexpr float silence[960 * 2]{};
+        auto remaining = static_cast<uint64_t>(milliseconds) * 48;
+        while(remaining) {
+            const auto frames = static_cast<unsigned>(std::min<uint64_t>(remaining, 960));
+            virtualPcmSink(virtualPcmContext, silence, frames);
+            remaining -= frames;
+        }
     }
 }
 

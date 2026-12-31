@@ -213,7 +213,13 @@ tjs_uint32 TVPGetRoughTickCount32() {
 }
 
 void TVPRelinquishCPU() { sched_yield(); }
+#if KRKR2_EMBEDDED_HOST
+bool TVPRequestEmbeddedExit(int code);
+#endif
 void TVPExitApplication(int code) {
+#if KRKR2_EMBEDDED_HOST
+    if(TVPRequestEmbeddedExit(code)) return;
+#endif
     TVPDeliverCompactEvent(TVP_COMPACT_LEVEL_MAX);
     try {
         krkr::android::ActivityCall call;

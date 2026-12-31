@@ -265,7 +265,13 @@ std::string TVPGetCurrentLanguage() {
 
 extern tTJS *TVPScriptEngine;
 void TVPReleaseFontLibrary();
+#if KRKR2_EMBEDDED_HOST
+bool TVPRequestEmbeddedExit(int code);
+#endif
 void TVPExitApplication(int code) {
+#if KRKR2_EMBEDDED_HOST
+    if(TVPRequestEmbeddedExit(code)) return;
+#endif
     // clear some static data for memory leak detect
     TVPDeliverCompactEvent(TVP_COMPACT_LEVEL_MAX);
     TVPRecycleRenderTexturesOnExit();

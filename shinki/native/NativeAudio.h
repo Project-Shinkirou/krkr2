@@ -53,6 +53,13 @@ public:
         return status;
     }
 
+    ShinkiEmuStatus submit(const float *pcm, std::size_t frames) {
+        if(!enabled() || !frames) return ShinkiEmuOK;
+        const auto status = output_.write(output_.context, pcm, frames);
+        if(status == ShinkiEmuOK) pending_ = true;
+        return status;
+    }
+
     template<class Mix>
     ShinkiEmuStatus advance(std::uint64_t elapsed_ns, Mix mix) {
         if(!enabled()) return ShinkiEmuOK;

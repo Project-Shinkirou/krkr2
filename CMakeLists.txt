@@ -288,6 +288,11 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/cpp/third_party)
 add_subdirectory(${KRKR2CORE_PATH})
 add_subdirectory(${KRKR2PLUGIN_PATH})
 
+option(KRKR2_SHINKI_EMU "Build the embedded CoreKit adapter" OFF)
+if(KRKR2_SHINKI_EMU)
+    add_subdirectory(shinki/native)
+endif()
+
 if(KRKR2_BUILD_APP)
     target_link_libraries(${PROJECT_NAME} PUBLIC
         krkr2plugin krkr2core

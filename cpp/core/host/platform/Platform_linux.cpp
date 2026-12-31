@@ -316,7 +316,13 @@ tjs_uint32 TVPGetRoughTickCount32() {
     return uptime;
 }
 
+#if KRKR2_EMBEDDED_HOST
+bool TVPRequestEmbeddedExit(int code);
+#endif
 void TVPExitApplication(int code) {
+#if KRKR2_EMBEDDED_HOST
+    if(TVPRequestEmbeddedExit(code)) return;
+#endif
     // clear some static data for memory leak detect
     TVPDeliverCompactEvent(TVP_COMPACT_LEVEL_MAX);
     exit(krkr::launch::FinishDesktopLaunch(code));
