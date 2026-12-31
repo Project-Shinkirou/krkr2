@@ -1,4 +1,6 @@
-set(_sources NativeOwner.cpp NativeInput.cpp)
+set(_sources NativeOwner.cpp)
+# EmbeddedSession lives in the host archive, also linked by the engine tests.
+target_sources(core_environ_module PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/NativeInput.cpp")
 target_compile_definitions(core_environ_module PRIVATE KRKR2_EMBEDDED_HOST=1)
 target_include_directories(core_environ_module PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Cargo links the Android archive closure even when the final artifact is a DSO.
