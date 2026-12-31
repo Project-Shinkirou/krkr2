@@ -134,6 +134,7 @@ void NativeSession::boot(const ShinkiKrkrBootOptions &o, NativeAudio &audio) {
     state_ = std::make_unique<State>(o);
     auto &host = state_->host;
     TVPMainThreadID = std::this_thread::get_id();
+    TVPRedirectLogsToStderr();
     TVPInitLogging();
     TVPSetModalDialogsSuppressed(true);
     ::krkr::headless::session = embedded = &host;
