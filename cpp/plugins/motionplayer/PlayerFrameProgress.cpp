@@ -804,6 +804,90 @@ namespace motion {
         }
     }
 
+    void Player::applyTransformTweens() {
+        if(!_coordTweenX.armed && !_coordTweenY.armed && !_scaleTweenX.armed &&
+           !_scaleTweenY.armed && !_rotTween.armed)
+            return;
+        if(!_runtime || _runtime->nodes.empty()) {
+            return;
+        }
+        auto &root = _runtime->nodes[0];
+        const double tick = _frameTickCount;
+        const double values[] = {
+            _coordTweenX.value(tick), _coordTweenY.value(tick),
+            _scaleTweenX.value(tick), _scaleTweenY.value(tick),
+            _rotTween.value(tick)
+        };
+        bool changed = false;
+
+        if(_coordTweenX.armed || _coordTweenY.armed) {
+            const double x = _coordTweenX.armed ? values[0] : root.delta.posX;
+            const double y = _coordTweenY.armed ? values[1] : root.delta.posY;
+            if(root.delta.posX != x || root.delta.posY != y) {
+                root.delta.posX = x;
+                root.delta.posY = y;
+                _pendingRootX = x;
+                _pendingRootY = y;
+                _hasPendingRootPos = true;
+                changed = true;
+            }
+        }
+
+        if(_scaleTweenX.armed || _scaleTweenY.armed) {
+            const double sx =
+                _scaleTweenX.armed ? values[2] : root.delta.scaleX;
+            const double sy =
+                _scaleTweenY.armed ? values[3] : root.delta.scaleY;
+            if(root.delta.scaleX != sx || root.delta.scaleY != sy) {
+                root.delta.scaleX = sx;
+                root.delta.scaleY = sy;
+                changed = true;
+            }
+        }
+
+        if(_rotTween.armed) {
+            // The tween runs in degrees (setRotate converts at the script
+            // boundary); `_rotateAngle` mirrors it in radians for physics and
+            // getAngleRad() (emoteplayerclass.cpp:842-868 keeps currAngle in
+            // degrees and feeds radians to physics).
+            const double angleDegrees = values[4];
+            _rotateAngle = angleDegrees * 3.14159265358979323846 / 180.0;
+            _emoteRotState.value = _rotateAngle;
+            if(root.delta.angle != angleDegrees) {
+                root.delta.angle = angleDegrees;
+                changed = true;
+            }
+        }
+
+        if(changed) {
+            root.delta.dirty = true;
+            _emoteDirty = true;
+        }
+        // Let subsequent direct setters own the finished channels.
+        for(auto *tween : { &_coordTweenX, &_coordTweenY, &_scaleTweenX,
+                            &_scaleTweenY, &_rotTween }) {
+            if(tween->armed && tween->done(tick))
+                tween->reset();
+        }
+    }
+
+    void Player::resetTransformTweens() {
+        _coordTweenX.reset();
+        _coordTweenY.reset();
+        _scaleTweenX.reset();
+        _scaleTweenY.reset();
+        _rotTween.reset();
+    }
+
+    bool Player::hasActiveTransformTweens() const {
+        const double tick = _frameTickCount;
+        const auto active = [tick](const detail::EmoteTween &tween) {
+            return tween.armed && !tween.done(tick);
+        };
+        return active(_coordTweenX) || active(_coordTweenY) ||
+            active(_scaleTweenX) || active(_scaleTweenY) || active(_rotTween);
+    }
+
     void Player::frameProgress(double dt) {
         // Aligned to libkrkr2.so Player_progress_inner (0x6C106C):
         // _speed is a bool flag (play/pause). When false, skip progress
@@ -828,6 +912,7 @@ namespace motion {
         _frameLoopTime += actualDelta;
         _loopTime += actualDelta;
         _frameTickCount += actualDelta;
+        applyTransformTweens();
 
         // Aligned to Player_preProgress (0x671764): timeline advancement
         // happens before controller stepping inside Player_progress.
@@ -933,8 +1018,10 @@ namespace motion {
         if(_speed && dtFrames > 0.0) {
             _frameLoopTime += dtFrames;
             _loopTime += dtFrames;
+            _frameTickCount += dtFrames;
             preProgressPlayingTimelinesLike_0x671764(dtFrames, nullptr);
         }
+        applyTransformTweens();
         // progress(0) 也须 face_talk→talk 与 clamp；否则口型 parameter 不刷新。
         applyEvalResultPostProcessLike_0x67CC9C();
         syncParameterEntriesFromVariablesLike_sdl3();

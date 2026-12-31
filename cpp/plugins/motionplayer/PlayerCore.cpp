@@ -305,6 +305,7 @@ namespace motion {
     // Player pipeline.
     void
     Player::loadFromSnapshot(std::shared_ptr<detail::MotionSnapshot> snapshot) {
+        resetTransformTweens();
         _runtime->activeMotion.reset();
         _runtime->timelines.clear();
         _runtime->playingTimelineLabels.clear();
@@ -404,6 +405,7 @@ namespace motion {
             return;
         }
         _motionKey = v;
+        resetTransformTweens();
         _runtime->activeMotion.reset();
         _runtime->timelines.clear();
         _runtime->playingTimelineLabels.clear();
@@ -473,6 +475,7 @@ namespace motion {
         }
 
         // Reset state and load
+        self->resetTransformTweens();
         self->_motionKey = motionValue;
         self->_runtime->activeMotion.reset();
         self->_runtime->timelines.clear();
@@ -1383,6 +1386,7 @@ namespace motion {
 
         if(getObjectProperty(data, TJS_W("motion"), value) &&
            value.Type() != tvtVoid) {
+            resetTransformTweens();
             _motionKey = value;
             ensureMotionLoaded();
         }
@@ -1481,31 +1485,76 @@ namespace motion {
         _allplaying = !_runtime->playingTimelineLabels.empty();
     }
 
+    tjs_error Player::setCoordCompat(tTJSVariant *, tjs_int numparams,
+                                     tTJSVariant **param,
+                                     iTJSDispatch2 *objthis) {
+        auto *self =
+            ncbInstanceAdaptor<Player>::GetNativeInstance(objthis, true);
+        if(!self) {
+            return TJS_E_INVALIDOBJECT;
+        }
+        if(numparams < 2 || !param[0] || !param[1]) {
+            return TJS_E_BADPARAMCOUNT;
+        }
+        const double transition =
+            (numparams >= 3 && param[2]) ? param[2]->AsReal() : 0.0;
+        const double ease =
+            (numparams >= 4 && param[3]) ? param[3]->AsReal() : 0.0;
+        self->setEmoteCoord(param[0]->AsReal(), param[1]->AsReal(), transition,
+                            ease);
+        return TJS_S_OK;
+    }
+
     // Aligned to libkrkr2.so D3DEmotePlayer_setCoord (0x5301EC):
     // store the coord animator payload on Player and keep root x/y in sync.
     void Player::setEmoteCoord(double x, double y, double transition,
                                double ease) {
+        const bool changed = _emoteCoordState.x != x ||
+            _emoteCoordState.y != y ||
+            _emoteCoordState.transition != transition ||
+            _emoteCoordState.ease != ease;
         _emoteCoordState.x = x;
         _emoteCoordState.y = y;
         _emoteCoordState.transition = transition;
         _emoteCoordState.ease = ease;
-        setX(x);
-        setY(y);
-        _emoteDirty = true;
+        // Reference: coordX/coordY.set(curr, target, tick, time, easing), and
+        // only a zero duration snaps immediately
+        // (emoteplayerclass.cpp:1041-1046).
+        const double tick = _frameTickCount;
+        _coordTweenX.set(getX(), x, tick, transition, ease);
+        _coordTweenY.set(getY(), y, tick, transition, ease);
+        if(_coordTweenX.duration == 0.0) {
+            _coordTweenX.reset();
+            _coordTweenY.reset();
+            setX(x);
+            setY(y);
+        }
+        if(changed) {
+            _emoteDirty = true;
+        }
     }
 
     // Aligned to libkrkr2.so D3DEmotePlayer_setScale (0x530260):
     // the wrapper multiplies baseScale * userScale, then forwards the final
     // scalar plus transition/ease to the inner Player scale animator.
     void Player::setEmoteScale(double scale, double transition, double ease) {
-        (void)transition;
-        (void)ease;
+        const bool changed = _emoteScaleState.value != scale ||
+            _emoteScaleState.transition != transition ||
+            _emoteScaleState.ease != ease;
         _emoteScaleState.value = scale;
         _emoteScaleState.transition = transition;
         _emoteScaleState.ease = ease;
+        // Reference keeps scale and scaleY as separate tweens fed the same
+        // target (emoteplayerclass.cpp:1048-1054).
+        const double current = (_runtime && !_runtime->nodes.empty())
+            ? _runtime->nodes[0].delta.scaleX
+            : 1.0;
+        const double tick = _frameTickCount;
+        _scaleTweenX.set(current, scale, tick, transition, ease);
+        _scaleTweenY.set(current, scale, tick, transition, ease);
         // 对齐 setX/setY：脚本 setScale 须写入根节点 delta，否则立绘保持 PSB
         // 1:1 尺寸（在 Layer 上显得过大/过近）。
-        if(_runtime && !_runtime->nodes.empty()) {
+        if(transition <= 0.0 && _runtime && !_runtime->nodes.empty()) {
             auto &root = _runtime->nodes[0];
             if(root.delta.scaleX != scale || root.delta.scaleY != scale) {
                 root.delta.scaleX = scale;
@@ -1513,27 +1562,46 @@ namespace motion {
                 root.delta.dirty = true;
             }
         }
-        _emoteDirty = true;
+        if(changed) {
+            _emoteDirty = true;
+        }
     }
 
     // Aligned to libkrkr2.so D3DEmotePlayer_setRot (0x5302E4):
     // read player+1161, set player+1162=1, then forward rot/transition/ease
     // to the Player rot animator sink.
+    //
+    // The script API takes radians (system/MotionAffineSourceLayer.tjs:899
+    // passes `deg * Math.PI * 2 / 360`) while the mesh transform consumes
+    // degrees, so the conversion happens once here, exactly like the reference
+    // converts at its own boundary (krkrsdl3@78ed499
+    // plugins/emoteplayer/emoteplayerclass.cpp:1055-1061:
+    // `rotate = glm::degrees(rotate)`). `_rotateAngle` keeps the radian value
+    // because physics (`rotation = radians(currAngle)`, same file:868) and
+    // getAngleRad() read it; only the root delta/tween are degrees.
     void Player::setRotate(double rot, double transition, double ease) {
-        (void)transition;
-        (void)ease;
+        const bool changed = _emoteRotState.value != rot ||
+            _emoteRotState.transition != transition ||
+            _emoteRotState.ease != ease;
         _rotateAngle = rot;
+        const double rotDegrees = rot * 180.0 / 3.14159265358979323846;
         _emoteRotState.value = rot;
         _emoteRotState.transition = transition;
         _emoteRotState.ease = ease;
-        if(_runtime && !_runtime->nodes.empty()) {
+        const double current = (_runtime && !_runtime->nodes.empty())
+            ? _runtime->nodes[0].delta.angle
+            : 0.0;
+        _rotTween.set(current, rotDegrees, _frameTickCount, transition, ease);
+        if(transition <= 0.0 && _runtime && !_runtime->nodes.empty()) {
             auto &root = _runtime->nodes[0];
-            if(root.delta.angle != rot) {
-                root.delta.angle = rot;
+            if(root.delta.angle != rotDegrees) {
+                root.delta.angle = rotDegrees;
                 root.delta.dirty = true;
             }
         }
-        _emoteDirty = true;
+        if(changed) {
+            _emoteDirty = true;
+        }
     }
 
     // Aligned to libkrkr2.so D3DEmotePlayer_setColor (0x530314):

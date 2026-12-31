@@ -138,7 +138,9 @@ namespace motion {
         _modified = true;
     }
 
-    bool EmotePlayer::getAnimating() const { return _player.getAllplaying(); }
+    bool EmotePlayer::getAnimating() const {
+        return _player.getAllplaying() || _player.hasActiveTransformTweens();
+    }
 
     void EmotePlayer::setModule(tTJSVariant v) {
         _module = v;

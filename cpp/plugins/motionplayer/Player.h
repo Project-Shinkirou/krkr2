@@ -3,6 +3,7 @@
 // Reverse-engineered from libkrkr2.so MMotionPlayer API surface
 //
 #pragma once
+#include "EmoteTween.h"
 
 #include <array>
 #include <cstdint>
@@ -150,6 +151,7 @@ namespace motion {
         void setAllplaying(bool v) { _allplaying = v; }
         bool getPlaying() const;
         bool getAllplaying() const;
+        bool hasActiveTransformTweens() const;
 
         void setSyncWaiting(bool v) { _syncWaiting = v; }
         bool getSyncWaiting() const { return _syncWaiting; }
@@ -434,6 +436,14 @@ namespace motion {
         // Public accessor for EmotePlayer delegation
         double getActiveMotionWidth() const;
         double getActiveMotionHeight() const;
+        bool hitTest(ttstr label, double x, double y);
+        bool hitTest(double x, double y);
+        static tjs_error setCoordCompat(tTJSVariant *result, tjs_int numparams,
+                                        tTJSVariant **param,
+                                        iTJSDispatch2 *objthis);
+        static tjs_error hitTestCompat(tTJSVariant *result, tjs_int numparams,
+                                       tTJSVariant **param,
+                                       iTJSDispatch2 *objthis);
         bool hitTestLayer(ttstr name, double x, double y);
 
         // Root node position (x/y/left/top)
@@ -620,6 +630,10 @@ namespace motion {
         double _cameraPosX = 0, _cameraPosY = 0, _cameraPosZ = 0;
         double _cameraTargetX = 0, _cameraTargetY = 0, _cameraTargetZ = 0;
         bool _speed = true; // Aligned to libkrkr2.so +1093: bool flag
+        void applyTransformTweens();
+        void resetTransformTweens();
+        detail::EmoteTween _coordTweenX, _coordTweenY;
+        detail::EmoteTween _scaleTweenX, _scaleTweenY, _rotTween;
         double _frameTickCount = 0.0;
         tjs_int _maskMode = 0; // libkrkr2.so +1148
         std::uint32_t _colorWeightPacked = 0xFF808080u; // libkrkr2.so +1156

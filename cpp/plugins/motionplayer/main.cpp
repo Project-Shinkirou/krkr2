@@ -225,6 +225,9 @@ NCB_REGISTER_CLASS(Player) {
     NCB_METHOD(unloadUnusedTextures);
     NCB_METHOD(alphaOpAdd);
     NCB_METHOD_RAW_CALLBACK(captureCanvas, &Player::captureCanvasCompat, 0);
+    NCB_METHOD_RAW_CALLBACK(contains, &Player::hitTestCompat, 0);
+    NCB_METHOD_RAW_CALLBACK(setCoord, &Player::setCoordCompat, 0);
+    NCB_METHOD_RAW_CALLBACK(hitTest, &Player::hitTestCompat, 0);
     NCB_METHOD(findSource);
     NCB_METHOD(loadSource);
     NCB_METHOD(clearCache);
@@ -396,6 +399,7 @@ NCB_REGISTER_SUBCLASS_DELAY(EmotePlayer) {
                             0);
     NCB_METHOD(getOuterForce);
     NCB_METHOD_RAW_CALLBACK(contains, &EmotePlayer::containsCompat, 0);
+    NCB_METHOD_RAW_CALLBACK(hitTest, &EmotePlayer::containsCompat, 0);
 }
 
 // ============================================================
@@ -686,4 +690,5 @@ NCB_REGISTER_CLASS(D3DEmotePlayer) {
                             0);
     NCB_METHOD(getOuterForce);
     NCB_METHOD_RAW_CALLBACK(contains, &EmotePlayer::containsCompat, 0);
+    NCB_METHOD_RAW_CALLBACK(hitTest, &EmotePlayer::containsCompat, 0);
 }

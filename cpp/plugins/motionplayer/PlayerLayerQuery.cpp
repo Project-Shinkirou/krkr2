@@ -214,6 +214,70 @@ namespace motion {
     }
 
 
+    bool Player::hitTest(ttstr label, double x, double y) {
+        if(!_runtime || !_runtime->visible) {
+            return false;
+        }
+        if(!label.IsEmpty()) {
+            return hitTestLayer(label, x, y);
+        }
+        return false;
+    }
+
+    bool Player::hitTest(double x, double y) {
+        if(!_runtime || !_runtime->visible) {
+            return false;
+        }
+
+        const double width = getActiveMotionWidth();
+        const double height = getActiveMotionHeight();
+        if(width <= 0.0 || height <= 0.0) {
+            return false;
+        }
+
+        double left = _pendingRootX;
+        double top = _pendingRootY;
+        double scaleX = 1.0;
+        double scaleY = 1.0;
+        if(!_runtime->nodes.empty()) {
+            const auto &root = _runtime->nodes[0].delta;
+            left = root.posX;
+            top = root.posY;
+            scaleX = root.scaleX;
+            scaleY = root.scaleY;
+        }
+        return detail::pointInsideScaledRect(x, y, left, top, width * scaleX,
+                                             height * scaleY);
+    }
+
+    tjs_error Player::hitTestCompat(tTJSVariant *result, tjs_int numparams,
+                                    tTJSVariant **param,
+                                    iTJSDispatch2 *objthis) {
+        auto *self =
+            ncbInstanceAdaptor<Player>::GetNativeInstance(objthis, true);
+        if(!self) {
+            return TJS_E_INVALIDOBJECT;
+        }
+        if(!result) {
+            return TJS_E_INVALIDPARAM;
+        }
+        if(numparams != 2 && numparams != 3) {
+            return TJS_E_BADPARAMCOUNT;
+        }
+
+        if(numparams == 3 && param[0] && param[1] && param[2]) {
+            *result = tTJSVariant(self->hitTest(
+                ttstr(*param[0]), param[1]->AsReal(), param[2]->AsReal()));
+            return TJS_S_OK;
+        }
+        if(numparams == 2 && param[0] && param[1]) {
+            *result = tTJSVariant(
+                self->hitTest(param[0]->AsReal(), param[1]->AsReal()));
+            return TJS_S_OK;
+        }
+        return TJS_E_INVALIDPARAM;
+    }
+
     bool Player::hitTestLayer(ttstr name, double x, double y) {
         ensureMotionLoaded();
         if(!_runtime || !_runtime->activeMotion) {

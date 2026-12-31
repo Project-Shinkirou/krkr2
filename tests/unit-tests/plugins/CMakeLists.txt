@@ -4,6 +4,8 @@ project(TestPlugins LANGUAGES CXX)
 set(SOURCES
         psbfile-dll.cpp
         motion-restore.cpp
+        motion-tween.cpp
+        motion-hit.cpp
 )
 
 string(REPLACE ".cpp" "" BASENAMES_SOURCES "${SOURCES}")

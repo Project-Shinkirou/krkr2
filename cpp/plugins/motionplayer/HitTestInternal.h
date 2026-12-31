@@ -5,6 +5,20 @@
 
 namespace motion::detail {
 
+    inline bool pointInsideScaledRect(double x, double y, double left, double top,
+                               double width, double height) {
+        if(width <= 0.0 || height <= 0.0) {
+            return false;
+        }
+        const double right = left + width;
+        const double bottom = top + height;
+        const double minX = left < right ? left : right;
+        const double maxX = left < right ? right : left;
+        const double minY = top < bottom ? top : bottom;
+        const double maxY = top < bottom ? bottom : top;
+        return x >= minX && x <= maxX && y >= minY && y <= maxY;
+    }
+
     // Aligned to libkrkr2.so Player_hitTest (0x690DF0):
     //   int32 type @ +0
     //   int32 pad  @ +4
