@@ -586,6 +586,10 @@ bool TextRenderBase::render(tTJSString text, int autoIndent, int diff, int all,
                     case 'S': // TODO: Small
                         dbg_print(TJS_W("small font"));
                         break;
+                    case 'n': // Explicit line break
+                        flush();
+                        performLinebreak();
+                        break;
                     case 'r': // Reset
                         dbg_print(TJS_W("reset"));
                         resetFont();
@@ -687,7 +691,7 @@ bool TextRenderBase::render(tTJSString text, int autoIndent, int diff, int all,
                         TVPThrowExceptionMessage(
                             TJS_W("TextRenderBase::render() failed to "
                                   "parse: expected any of "
-                                  "'fbiseBSrCRLpdwD0123456789', found "
+                                  "'fbiseBSnrCRLpdwD0123456789', found "
                                   "'%1'"),
                             ch);
                         break;
