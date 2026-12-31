@@ -10,6 +10,7 @@ target_sources(${PROJECT_NAME}
         EmotePlayer.cpp
         PlayerCore.cpp
         PlayerFrameProgress.cpp
+        PhysicsControl.cpp
         PlayerResource.cpp
         PlayerMotionLoad.cpp
         PlayerVariable.cpp

@@ -630,6 +630,7 @@ namespace motion {
         double _cameraPosX = 0, _cameraPosY = 0, _cameraPosZ = 0;
         double _cameraTargetX = 0, _cameraTargetY = 0, _cameraTargetZ = 0;
         bool _speed = true; // Aligned to libkrkr2.so +1093: bool flag
+        void updateSwingPhysics(double frames);
         void applyTransformTweens();
         void resetTransformTweens();
         detail::EmoteTween _coordTweenX, _coordTweenY;

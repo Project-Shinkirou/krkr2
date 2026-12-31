@@ -6,6 +6,8 @@ set(SOURCES
         motion-restore.cpp
         motion-tween.cpp
         motion-hit.cpp
+        motion-timeline.cpp
+        motion-physics.cpp
 )
 
 string(REPLACE ".cpp" "" BASENAMES_SOURCES "${SOURCES}")

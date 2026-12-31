@@ -359,15 +359,7 @@ namespace motion::detail {
             }
         }
 
-        double timelineControlEaseWeightLike_0x66FC5C(double easing) {
-            if(easing > 0.0) {
-                return easing + 1.0;
-            }
-            if(easing < 0.0) {
-                return 1.0 / (1.0 - easing);
-            }
-            return 1.0;
-        }
+
 
         std::string basenameWithoutExtension(const std::string &value) {
             const auto slash = value.find_last_of("/\\");
@@ -611,7 +603,7 @@ namespace motion::detail {
                                                              { "value" })
                                                 .value_or(0.0));
                                         frame.easingWeight =
-                                            timelineControlEaseWeightLike_0x66FC5C(
+                                            timelineBlendEaseWeight(
                                                 dictionaryNumber(contentDic,
                                                                  { "easing" })
                                                     .value_or(0.0));
@@ -825,6 +817,203 @@ namespace motion::detail {
                       });
         }
 
+        namespace {
+            std::shared_ptr<const PSB::PSBDictionary>
+            subDictionary(const std::shared_ptr<const PSB::PSBDictionary> &dic,
+                          const char *key) {
+                if(!dic) {
+                    return nullptr;
+                }
+                return std::dynamic_pointer_cast<PSB::PSBDictionary>((*dic)[key]);
+            }
+
+            PhysicsVec3
+            readVector(const std::shared_ptr<const PSB::PSBDictionary> &dic,
+                       const char *key) {
+                const auto sub = subDictionary(dic, key);
+                if(!sub) {
+                    return {};
+                }
+                return { dictionaryNumber(sub, { "x" }).value_or(0.0),
+                         dictionaryNumber(sub, { "y" }).value_or(0.0),
+                         dictionaryNumber(sub, { "z" }).value_or(0.0) };
+            }
+
+            // Per-segment arrays carry one entry per segment; a scalar applies to
+            // every segment (older exports).
+            double perSegment(const std::shared_ptr<const PSB::PSBDictionary> &dic,
+                              const char *key, size_t index, double fallback) {
+                if(!dic) {
+                    return fallback;
+                }
+                if(const auto list = dictionaryList(dic, { key })) {
+                    if(index < list->size()) {
+                        if(const auto value =
+                               psbNumber((*list)[static_cast<int>(index)])) {
+                            return *value;
+                        }
+                    }
+                    return fallback;
+                }
+                return dictionaryNumber(dic, { key }).value_or(fallback);
+            }
+        } // namespace
+
+        void collectPhysicsMetadata(
+            const std::shared_ptr<const PSB::PSBDictionary> &source,
+            MotionSnapshot &snapshot) {
+            snapshot.bustRules.clear();
+            snapshot.hairRules.clear();
+            snapshot.partsRules.clear();
+            if(!source) {
+                return;
+            }
+
+            if(const auto list = dictionaryList(source, { "bustControl" })) {
+                for(const auto &item : *list) {
+                    const auto dic =
+                        std::dynamic_pointer_cast<PSB::PSBDictionary>(item);
+                    if(!dic) {
+                        continue;
+                    }
+                    BustRule rule;
+                    rule.enabled =
+                        dictionaryNumber(dic, { "enabled" }).value_or(1.0) != 0.0;
+                    rule.baseLayer =
+                        dictionaryString(dic, { "baseLayer" }).value_or("");
+                    rule.label = dictionaryString(dic, { "label" }).value_or("");
+                    rule.spring =
+                        dictionaryNumber(dic, { "spring" }).value_or(rule.spring);
+                    rule.friction = dictionaryNumber(dic, { "friction" })
+                                        .value_or(rule.friction);
+                    rule.gravity =
+                        dictionaryNumber(dic, { "gravity" }).value_or(rule.gravity);
+                    rule.scaleX =
+                        dictionaryNumber(dic, { "scale_x" }).value_or(rule.scaleX);
+                    rule.scaleY =
+                        dictionaryNumber(dic, { "scale_y" }).value_or(rule.scaleY);
+                    rule.varLr = dictionaryString(dic, { "var_lr" }).value_or("");
+                    rule.varUd = dictionaryString(dic, { "var_ud" }).value_or("");
+
+                    if(const auto param = subDictionary(dic, "param")) {
+                        rule.offset =
+                            dictionaryNumber(param, { "ofs" }).value_or(0.0);
+                        rule.op = readVector(param, "op");
+                        rule.p = readVector(param, "p");
+                        rule.pv = readVector(param, "pv");
+                    }
+                    snapshot.bustRules.push_back(std::move(rule));
+                }
+            }
+
+            const auto readChains = [&](const char *listKey,
+                                        std::vector<ChainRule> &out) {
+                const auto list = dictionaryList(source, { listKey });
+                if(!list) {
+                    return;
+                }
+                for(const auto &item : *list) {
+                    const auto dic =
+                        std::dynamic_pointer_cast<PSB::PSBDictionary>(item);
+                    if(!dic) {
+                        continue;
+                    }
+                    ChainRule rule;
+                    rule.enabled =
+                        dictionaryNumber(dic, { "enabled" }).value_or(1.0) != 0.0;
+                    rule.baseLayer =
+                        dictionaryString(dic, { "baseLayer" }).value_or("");
+                    rule.label = dictionaryString(dic, { "label" }).value_or("");
+                    rule.bendRate =
+                        dictionaryNumber(dic, { "b_rate" }).value_or(rule.bendRate);
+                    rule.bendSpeed =
+                        dictionaryNumber(dic, { "bend_spd" }).value_or(0.0);
+                    rule.bendVolume =
+                        dictionaryNumber(dic, { "bend_vol" }).value_or(0.0);
+                    rule.frictionX = dictionaryNumber(dic, { "friction_x" })
+                                         .value_or(rule.frictionX);
+                    rule.frictionY = dictionaryNumber(dic, { "friction_y" })
+                                         .value_or(rule.frictionY);
+                    rule.gravity =
+                        dictionaryNumber(dic, { "gravity" }).value_or(rule.gravity);
+                    rule.udEffect =
+                        dictionaryNumber(dic, { "ud_eft" }).value_or(0.0);
+                    rule.velocityBound =
+                        dictionaryNumber(dic, { "v_bound" }).value_or(1.0);
+                    rule.varLr = dictionaryString(dic, { "var_lr" }).value_or("");
+                    rule.varLrm = dictionaryString(dic, { "var_lrm" }).value_or("");
+                    rule.varUd = dictionaryString(dic, { "var_ud" }).value_or("");
+
+                    const auto param = subDictionary(dic, "param");
+                    if(param) {
+                        rule.bendR =
+                            dictionaryNumber(param, { "bendR" }).value_or(0.0);
+                        rule.bendS =
+                            dictionaryNumber(param, { "bendS" }).value_or(0.0);
+                        rule.offset =
+                            dictionaryNumber(param, { "ofs" }).value_or(0.0);
+                        rule.op = readVector(param, "op");
+                    }
+
+                    // Segment arrays: length/scale_x/scale_y, plus optional bp/p/pv
+                    // vectors; the sample carries two segments per controller.
+                    const auto lengths = dictionaryList(dic, { "length" });
+                    const size_t count = lengths ? lengths->size() : 0;
+                    rule.segments.resize(count);
+                    for(size_t i = 0; i < count; ++i) {
+                        auto &segment = rule.segments[i];
+                        segment.length = perSegment(dic, "length", i, 0.0);
+                        segment.scaleX = perSegment(dic, "scale_x", i, 1.0);
+                        segment.scaleY = perSegment(dic, "scale_y", i, 1.0);
+                        if(param) {
+                            const auto bp = dictionaryList(param, { "bp" });
+                            if(bp && i < bp->size()) {
+                                if(const auto bpDic = std::dynamic_pointer_cast<
+                                       PSB::PSBDictionary>(
+                                       (*bp)[static_cast<int>(i)])) {
+                                    segment.bp = { dictionaryNumber(bpDic, { "x" })
+                                                       .value_or(0.0),
+                                                   dictionaryNumber(bpDic, { "y" })
+                                                       .value_or(0.0),
+                                                   dictionaryNumber(bpDic, { "z" })
+                                                       .value_or(0.0) };
+                                }
+                            }
+                            const auto rest = dictionaryList(param, { "p" });
+                            if(rest && i < rest->size()) {
+                                if(const auto pDic = std::dynamic_pointer_cast<
+                                       PSB::PSBDictionary>(
+                                       (*rest)[static_cast<int>(i)])) {
+                                    segment.p = { dictionaryNumber(pDic, { "x" })
+                                                      .value_or(0.0),
+                                                  dictionaryNumber(pDic, { "y" })
+                                                      .value_or(0.0),
+                                                  dictionaryNumber(pDic, { "z" })
+                                                      .value_or(0.0) };
+                                }
+                            }
+                            const auto velocity = dictionaryList(param, { "pv" });
+                            if(velocity && i < velocity->size()) {
+                                if(const auto vDic = std::dynamic_pointer_cast<
+                                       PSB::PSBDictionary>(
+                                       (*velocity)[static_cast<int>(i)])) {
+                                    segment.pv = { dictionaryNumber(vDic, { "x" })
+                                                       .value_or(0.0),
+                                                   dictionaryNumber(vDic, { "y" })
+                                                       .value_or(0.0),
+                                                   dictionaryNumber(vDic, { "z" })
+                                                       .value_or(0.0) };
+                                }
+                            }
+                        }
+                    }
+                    out.push_back(std::move(rule));
+                }
+            };
+            readChains("hairControl", snapshot.hairRules);
+            readChains("partsControl", snapshot.partsRules);
+        }
+
         void collectControlMetadata(MotionSnapshot &snapshot) {
             const auto base =
                 navigateDictionaryPath(snapshot.root, "metadata/base");
@@ -832,6 +1021,7 @@ namespace motion::detail {
                 return;
             }
 
+            collectPhysicsMetadata(base, snapshot);
             collectVariableListMetadata(base, snapshot);
             collectControlBindings(
                 base, "bustControl", 0,

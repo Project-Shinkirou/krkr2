@@ -614,117 +614,50 @@ namespace motion {
     void Player::resetTimelineControlStateLike_0x671A50(
         detail::TimelineState &state,
         const detail::TimelineControlBinding &binding, double time) {
-        state.controlFrameCursor.assign(binding.tracks.size(), -1);
-        state.controlTrackValues.assign(binding.tracks.size(), 0.0f);
-        state.controlTrackAnimators.assign(binding.tracks.size(), {});
-        for(size_t trackIndex = 0; trackIndex < binding.tracks.size();
-            ++trackIndex) {
-            const auto &track = binding.tracks[trackIndex];
-            int cursor = -1;
-            int lastNonTypeZero = -1;
-            for(size_t frameIndex = 0; frameIndex < track.frames.size();
-                ++frameIndex) {
-                const auto &frame = track.frames[frameIndex];
-                if(!frame.isTypeZero) {
-                    lastNonTypeZero = static_cast<int>(frameIndex);
+        detail::resetTimelineControlState(
+            state, binding, time,
+            [this, &state, &binding](size_t trackIndex, float value, double transition,
+                     double easeWeight) {
+                // The legacy host reads only difference tracks from the
+                // animator queue. Main tracks still drive base variables.
+                if(!(state.flags & 2)) {
+                    setVariableResolvedWeightLike_0x671228(
+                        binding.tracks[trackIndex].label, value, transition,
+                        easeWeight);
+                    return;
                 }
-                if(frame.time <= time) {
-                    cursor = static_cast<int>(frameIndex);
-                    continue;
-                }
-                break;
-            }
-            state.controlFrameCursor[trackIndex] = cursor;
-
-            if(lastNonTypeZero < 0) {
-                continue;
-            }
-
-            const auto &frame =
-                track.frames[static_cast<size_t>(lastNonTypeZero)];
-            const size_t nextIndex = static_cast<size_t>(lastNonTypeZero + 1);
-            const double transition = nextIndex < track.frames.size()
-                ? std::max(track.frames[nextIndex].time - time - 1.0, 0.0)
-                : 0.0;
-            if((state.flags & 2) != 0 && !track.instantVariable) {
                 scheduleTimelineControlAnimatorLike_0x671A50(
-                    state, trackIndex, frame.value, transition,
-                    frame.easingWeight);
-            } else {
-                setVariableResolvedWeightLike_0x671228(
-                    track.label, static_cast<double>(frame.value), transition,
-                    frame.easingWeight);
-            }
-        }
-        state.controlInitialized = true;
-        state.controlLastAppliedTime = time;
+                    state, trackIndex, value, transition, easeWeight);
+            },
+            [this](const std::string &label, double value, double transition,
+                   double easeWeight) {
+                setVariableResolvedWeightLike_0x671228(label, value, transition, easeWeight);
+            });
     }
 
     void Player::applyTimelineControlWindowLike_0x669E1C(
         detail::TimelineState &state,
         const detail::TimelineControlBinding &binding, double targetTime,
         bool inclusiveEnd) {
-        if(state.controlFrameCursor.size() != binding.tracks.size()) {
-            state.controlFrameCursor.assign(binding.tracks.size(), -1);
-        }
-        if(state.controlTrackValues.size() < binding.tracks.size()) {
-            state.controlTrackValues.resize(binding.tracks.size(), 0.0f);
-        }
-        if(state.controlTrackAnimators.size() < binding.tracks.size()) {
-            state.controlTrackAnimators.resize(binding.tracks.size());
-        }
-
-        for(size_t trackIndex = 0; trackIndex < binding.tracks.size();
-            ++trackIndex) {
-            const auto &track = binding.tracks[trackIndex];
-            if(track.label.empty() || track.frames.empty()) {
-                continue;
-            }
-            if((state.flags & 4) != 0 && track.instantVariable) {
-                continue;
-            }
-
-            const bool internalRoute =
-                (state.flags & 2) != 0 && !track.instantVariable;
-            int cursor = state.controlFrameCursor[trackIndex];
-            const int lastCursor = static_cast<int>(track.frames.size()) - 1;
-            if(cursor >= lastCursor) {
-                continue;
-            }
-
-            while(cursor + 1 < static_cast<int>(track.frames.size())) {
-                const auto nextIndex = static_cast<size_t>(cursor + 1);
-                const auto &nextFrame = track.frames[nextIndex];
-                const bool crossed = inclusiveEnd ? nextFrame.time <= targetTime
-                                                  : nextFrame.time < targetTime;
-                if(!crossed) {
-                    break;
+        detail::applyTimelineControlWindow(
+            state, binding, targetTime, inclusiveEnd,
+            [this, &state, &binding](size_t trackIndex, float value, double transition,
+                     double easeWeight) {
+                // The legacy host reads only difference tracks from the
+                // animator queue. Main tracks still drive base variables.
+                if(!(state.flags & 2)) {
+                    setVariableResolvedWeightLike_0x671228(
+                        binding.tracks[trackIndex].label, value, transition,
+                        easeWeight);
+                    return;
                 }
-
-                if(!nextFrame.isTypeZero &&
-                   nextIndex + 1 < track.frames.size()) {
-                    const auto &followingFrame = track.frames[nextIndex + 1];
-                    const double transition =
-                        std::max(followingFrame.time - targetTime - 1.0, 0.0);
-                    if(internalRoute) {
-                        scheduleTimelineControlAnimatorLike_0x671A50(
-                            state, trackIndex, nextFrame.value, transition,
-                            nextFrame.easingWeight);
-                    } else {
-                        setVariableResolvedWeightLike_0x671228(
-                            track.label, static_cast<double>(nextFrame.value),
-                            transition, nextFrame.easingWeight);
-                    }
-                }
-
-                cursor = static_cast<int>(nextIndex);
-            }
-
-            state.controlFrameCursor[trackIndex] = cursor;
-        }
-
-        state.currentTime = targetTime;
-        state.controlLastAppliedTime = targetTime;
+                scheduleTimelineControlAnimatorLike_0x671A50(
+                    state, trackIndex, value, transition, easeWeight);
+            },
+            [this](const std::string &label, double value, double transition,
+                   double easeWeight) {
+                setVariableResolvedWeightLike_0x671228(label, value, transition, easeWeight);
+            });
     }
 
     void Player::applyTimelineControlFrameCrossingLike_0x67CD20(
@@ -998,6 +931,115 @@ namespace motion {
         _runtime->pendingEvents.clear();
     }
 
+    void Player::updateSwingPhysics(double frames) {
+        auto &outputs = _runtime->physicsOutputs;
+        outputs.clear();
+        const auto &motion = _runtime->activeMotion;
+        if(!motion || _physicsDisabled ||
+           (motion->bustRules.empty() && motion->hairRules.empty() &&
+            motion->partsRules.empty()))
+            return;
+        auto &physics = _runtime->physics;
+        if(_runtime->physicsMotion.lock() != motion) {
+            physics.reset(motion->bustRules, motion->hairRules, motion->partsRules);
+            _runtime->physicsMotion = motion;
+            if(_windState.active)
+                physics.startWind(_windState.minAngle, _windState.maxAngle,
+                                  _windState.amplitude, _windState.freqX,
+                                  _windState.freqY);
+        }
+        if(physics.empty())
+            return;
+        physics.bustScale = _bustScale;
+        physics.hairScale = _hairScale;
+        physics.partsScale = _partsScale;
+        physics.rotation = _rotateAngle;
+        physics.bustForce = { _bustOuterForce.active ? _bustOuterForce.x : 0.0,
+                               _bustOuterForce.active ? _bustOuterForce.y : 0.0,
+                               0.0 };
+        physics.hairForce = { _hairOuterForce.active ? _hairOuterForce.x : 0.0,
+                               _hairOuterForce.active ? _hairOuterForce.y : 0.0,
+                               0.0 };
+        physics.partsForce = {
+            _partsOuterForce.active ? _partsOuterForce.x : 0.0,
+            _partsOuterForce.active ? _partsOuterForce.y : 0.0, 0.0
+        };
+
+        // Use the last completed geometry. A second Cocos evaluation would
+        // advance child players and camera constraints twice per script tick.
+        physics.beginAnchors();
+        std::vector<const Player *> pending{ this };
+        std::unordered_set<const Player *> visited;
+        while(!pending.empty()) {
+            const auto *player = pending.back();
+            pending.pop_back();
+            if(!player->_runtime || !visited.insert(player).second)
+                continue;
+            const auto &nodes = player->_runtime->nodes;
+            for(const auto &node : nodes) {
+                if(!physics.needsAnchor(node.layerName))
+                    continue;
+                double ax = node.accumulated.posX;
+                double ay = node.accumulated.posY;
+                const auto &v = node.vertices;
+                if(v[0] != 0.0f || v[1] != 0.0f || v[2] != 0.0f ||
+                          v[3] != 0.0f || node.accumulated.m11 != 0.0) {
+                    ax =
+                        (static_cast<double>(v[0]) + v[2] + v[4] + v[6]) * 0.25;
+                    ay =
+                        (static_cast<double>(v[1]) + v[3] + v[5] + v[7]) * 0.25;
+                }
+                if(node.meshType == 1 &&
+                   node.meshDivX >= 2 && node.meshDivY >= 2 &&
+                   node.meshControlPoints.size() >=
+                       static_cast<size_t>(node.meshDivX) * node.meshDivY * 2) {
+                    const double fx = 0.5 * (node.meshDivX - 1);
+                    const double fy = 0.5 * (node.meshDivY - 1);
+                    const int x0 = static_cast<int>(std::floor(fx));
+                    const int y0 = static_cast<int>(std::floor(fy));
+                    const int x1 = std::min(x0 + 1, node.meshDivX - 1);
+                    const int y1 = std::min(y0 + 1, node.meshDivY - 1);
+                    const double tx = fx - x0;
+                    const double ty = fy - y0;
+                    auto gridPoint = [&](int gx, int gy) {
+                        const size_t o =
+                            (static_cast<size_t>(gy) * node.meshDivX +
+                             static_cast<size_t>(gx)) *
+                            2;
+                        return std::pair<double, double>{
+                            node.meshControlPoints[o],
+                            node.meshControlPoints[o + 1]
+                        };
+                    };
+                    const auto p00 = gridPoint(x0, y0);
+                    const auto p10 = gridPoint(x1, y0);
+                    const auto p01 = gridPoint(x0, y1);
+                    const auto p11 = gridPoint(x1, y1);
+                    const double topX =
+                        p00.first + (p10.first - p00.first) * tx;
+                    const double topY =
+                        p00.second + (p10.second - p00.second) * tx;
+                    const double botX =
+                        p01.first + (p11.first - p01.first) * tx;
+                    const double botY =
+                        p01.second + (p11.second - p01.second) * tx;
+                    ax = topX + (botX - topX) * ty;
+                    ay = topY + (botY - topY) * ty;
+                }
+                physics.setAnchor(node.layerName, { ax, ay, 0.0 });
+            }
+            for(auto it = nodes.rbegin(); it != nodes.rend(); ++it) {
+                if(it->nodeType == 3) {
+                    if(auto *child = it->getChildPlayer())
+                        pending.push_back(child);
+                }
+            }
+        }
+        physics.update(frames, [&outputs](const std::string &name, double value) {
+            outputs[name] = value;
+        }, true);
+    }
+
     void Player::progressEmoteLike_sdl3(double deltaMs,
                                         iTJSDispatch2 *objthis) {
         ensureMotionLoaded();
@@ -1024,6 +1066,7 @@ namespace motion {
         applyTransformTweens();
         // progress(0) 也须 face_talk→talk 与 clamp；否则口型 parameter 不刷新。
         applyEvalResultPostProcessLike_0x67CC9C();
+        updateSwingPhysics(_speed ? dtFrames : 0.0);
         syncParameterEntriesFromVariablesLike_sdl3();
 
         if(_queuing) {

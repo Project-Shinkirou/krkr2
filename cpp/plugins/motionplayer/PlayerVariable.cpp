@@ -275,7 +275,10 @@ namespace motion {
         for(const Player *player = this; player != nullptr;
             player = player->_parentPlayer) {
             double value = 0.0;
-            if(findValue(player->_variableValues, value) ||
+            if((player->_runtime &&
+                player->_runtime->physicsMotion.lock() == player->_runtime->activeMotion &&
+                findValue(player->_runtime->physicsOutputs, value)) ||
+               findValue(player->_variableValues, value) ||
                findValue(player->_evalResultValues, value)) {
                 return value;
             }

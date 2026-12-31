@@ -2,6 +2,8 @@
 // Internal helpers for motionplayer/emoteplayer runtime state.
 //
 #pragma once
+#include "MotionTimeline.h"
+#include "PhysicsControl.h"
 
 #include <array>
 #include <cstdint>
@@ -64,46 +66,6 @@ namespace motion::detail {
         double maxValue = 0.0;
     };
 
-    struct TimelineControlFrame {
-        double time = 0.0;
-        bool isTypeZero = true;
-        float value = 0.0f;
-        double easingWeight = 1.0;
-    };
-
-    struct TimelineControlTrack {
-        std::string label;
-        // Aligned to libkrkr2.so sub_66FC5C byte at track+8:
-        // set when label is present in instantVariableList (player+0x4F8).
-        bool instantVariable = false;
-        std::vector<TimelineControlFrame> frames;
-    };
-
-    struct TimelineControlBinding {
-        std::string label;
-        double loopBegin = -1.0;
-        double loopEnd = -1.0;
-        double lastTime = -1.0;
-        std::vector<TimelineControlTrack> tracks;
-    };
-
-    struct TimelineControlKeyframe {
-        float value = 0.0f;
-        float duration = 0.0f;
-        float weight = 1.0f;
-    };
-
-    struct TimelineControlAnimatorState {
-        std::deque<TimelineControlKeyframe> queue;
-        bool active = false;
-        float currentValue = 0.0f;
-        float startValue = 0.0f;
-        float targetValue = 0.0f;
-        float progress = 1.0f;
-        float duration = 0.0f;
-        float weight = 1.0f;
-    };
-
     // Runtime-owned parameter entry. Aligned to libkrkr2.so's 56-byte
     // Player+384 parameter table populated inside Player_initNonEmoteMotion
     // (0x6B365C) via sub_6B1718 / sub_6B202C.
@@ -135,26 +97,6 @@ namespace motion::detail {
         std::shared_ptr<const PSB::PSBDictionary> contentObject;
     };
 
-    struct TimelineState {
-        std::string label;
-        int flags = 0;
-        bool playing = false;
-        bool loop = false;
-        double loopTime =
-            -1.0; // from PSB; >=0 means loop, <0 means stop at end
-        double totalFrames = 0.0;
-        double currentTime = 0.0;
-        double blendRatio = 1.0;
-        bool wasPlaying = false; // for edge detection in dispatchEvents
-        bool controlInitialized = false;
-        double controlLastAppliedTime = 0.0;
-        std::vector<int> controlFrameCursor;
-        std::vector<float> controlTrackValues;
-        std::vector<TimelineControlAnimatorState> controlTrackAnimators;
-        TimelineControlAnimatorState blendAnimator;
-        bool blendAutoStop = false;
-    };
-
     // Aligned to libkrkr2.so Player_dispatchEvents (0x6C4490):
     // type=0: onAction(param1, param2), type=1: onSync()
     struct MotionEvent {
@@ -164,6 +106,8 @@ namespace motion::detail {
     };
 
     struct MotionSnapshot {
+        std::vector<BustRule> bustRules;
+        std::vector<ChainRule> hairRules, partsRules;
         std::string path;
         std::shared_ptr<PSB::PSBFile> file;
         std::shared_ptr<const PSB::PSBDictionary> root;
@@ -234,6 +178,9 @@ namespace motion::detail {
         motion::SourceCache *sourceCacheNative = nullptr;
         tTJSVariant sourceCacheObject;
         std::shared_ptr<MotionSnapshot> activeMotion;
+        std::weak_ptr<MotionSnapshot> physicsMotion;
+        EmotePhysics physics;
+        std::unordered_map<std::string, double> physicsOutputs;
         std::unordered_map<std::string, TimelineState> timelines;
         std::vector<std::string> playingTimelineLabels;
         std::unordered_map<std::string, tjs_int> layerIdsByName;

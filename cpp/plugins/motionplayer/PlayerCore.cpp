@@ -306,6 +306,8 @@ namespace motion {
     void
     Player::loadFromSnapshot(std::shared_ptr<detail::MotionSnapshot> snapshot) {
         resetTransformTweens();
+        _runtime->physicsMotion.reset();
+        _runtime->physicsOutputs.clear();
         _runtime->activeMotion.reset();
         _runtime->timelines.clear();
         _runtime->playingTimelineLabels.clear();
@@ -406,6 +408,8 @@ namespace motion {
         }
         _motionKey = v;
         resetTransformTweens();
+        _runtime->physicsMotion.reset();
+        _runtime->physicsOutputs.clear();
         _runtime->activeMotion.reset();
         _runtime->timelines.clear();
         _runtime->playingTimelineLabels.clear();
@@ -477,6 +481,8 @@ namespace motion {
         // Reset state and load
         self->resetTransformTweens();
         self->_motionKey = motionValue;
+        self->_runtime->physicsMotion.reset();
+        self->_runtime->physicsOutputs.clear();
         self->_runtime->activeMotion.reset();
         self->_runtime->timelines.clear();
         self->_runtime->playingTimelineLabels.clear();
@@ -1684,11 +1690,16 @@ namespace motion {
             _emoteMeshDivisionRatio != 0.0 ? _emoteMeshDivisionRatio : 1.0;
         _windState.scaledAmplitude = direction * (absAmplitude / ratio);
         _windState.counter = 0;
+        if(_runtime)
+            _runtime->physics.startWind(normalizedMin, normalizedMax,
+                                        absAmplitude, freqX, freqY);
         _emoteDirty = true;
     }
 
     // Aligned to sub_681A38: delete wind simulator and clear player+1128.
     void Player::stopWind() {
+        if(_runtime)
+            _runtime->physics.stopWind();
         _windState = {};
         _emoteDirty = true;
     }
