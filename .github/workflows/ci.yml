@@ -1,70 +1,51 @@
-name: Native CI
+name: CI
 
 on:
-  push:
-    branches: [main, dev]
-    paths:
-      - 'cmake/**'
-      - 'cpp/**'
-      - 'platforms/**'
-      - 'licenses/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'tools/**'
-      - 'vcpkg/**'
-      - 'CMakeLists.txt'
-      - 'CMakePresets.json'
-      - 'vcpkg.json'
-      - 'vcpkg-configuration.json'
-      - '.github/workflows/**'
-      - '.github/actions/**'
   pull_request:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - 'cmake/**'
       - 'cpp/**'
       - 'platforms/**'
-      - 'licenses/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'tools/**'
       - 'vcpkg/**'
       - 'CMakeLists.txt'
       - 'CMakePresets.json'
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
       - '.github/workflows/**'
-      - '.github/actions/**'
+  push:
+    branches: [main]
+    paths:
+      - 'cmake/**'
+      - 'cpp/**'
+      - 'platforms/**'
+      - 'vcpkg/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'vcpkg-configuration.json'
+      - '.github/workflows/**'
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Platform to build and package
-        type: choice
-        default: all
-        options: [all, linux, windows, macos, android]
 
 concurrency:
-  group: native-${{ inputs.platform || 'all' }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
-permissions:
-  contents: read
 
 jobs:
   format-check:
     uses: ./.github/workflows/code-format-check.yml
 
-  desktop:
-    if: inputs.platform != 'android'
+  build-linux:
     needs: format-check
-    uses: ./.github/workflows/tests.yml
-    with:
-      platform: ${{ inputs.platform || 'all' }}
-      package: true
+    uses: ./.github/workflows/build-linux.yml
     secrets: inherit
 
-  android:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android'
+  build-windows:
+    needs: format-check
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit
+
+  build-android:
     needs: format-check
     uses: ./.github/workflows/build-android.yml
     secrets: inherit
