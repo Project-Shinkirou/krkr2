@@ -70,7 +70,8 @@ void postClose() {
 }
 void sinkPcm(void *context, const float *samples, unsigned frames) {
     auto *audio = static_cast<shinki::krkr::NativeAudio *>(context);
-    if(audio->submit(samples, frames) != ShinkiEmuOK)
+    if(audio->submit(samples, frames) != ShinkiEmuOK &&
+       !(callbacks.is_cancelled && callbacks.is_cancelled(callbacks.context)))
         throw std::runtime_error("KRKR_AUDIO_WRITE");
 }
 }
